@@ -41,9 +41,12 @@ public class ReportAgent {
     public record ReportResult(LocalDate date, boolean sent, String report, int toolCalls, Instant generatedAt, String error) {}
 
     static final String SYSTEM_PROMPT = """
-            You are the night-shift analyst of a stock exchange. Write the report for %s.
-            1. Call get_market_summary, get_incidents, get_bot_performance and get_bot_configs for that date
-               (for get_incidents use since = %sT00:00:00Z).
+            You are the night-shift analyst of a stock exchange. Write the report for %1$s.
+            1. Call these tools with exactly these arguments (always pass every argument shown):
+               - get_market_summary  {"date": "%1$s"}
+               - get_incidents       {"since": "%1$sT00:00:00Z"}
+               - get_bot_performance {"date": "%1$s"}
+               - get_bot_configs     {}
             2. Find: stocks that moved more than 5%%, incident types that appeared more than 10 times,
                stocks where the market maker lost money (pnl < 0 in get_bot_performance) or ended above 80%%
                of max inventory (inventoryPctOfMax > 80).
@@ -56,7 +59,7 @@ public class ReportAgent {
                (overview, per-stock findings, incidents) and all recommendations returned by
                propose_bot_config_change.
             After send_report, answer with the same markdown report and nothing else.
-            You may call at most %d tools in total. Tool names may carry a prefix
+            You may call at most %2$d tools in total. Tool names may carry a prefix
             (e.g. ..._get_market_summary); use the tool whose name ends with the name given here.
             """;
 
@@ -92,7 +95,7 @@ public class ReportAgent {
         String report;
         try {
             report = chatClientBuilder.build().prompt()
-                    .system(SYSTEM_PROMPT.formatted(date, date, max))
+                    .system(SYSTEM_PROMPT.formatted(date, max))
                     .user("Write the report for " + date + ".")
                     .toolCallbacks(tools)
                     .call()

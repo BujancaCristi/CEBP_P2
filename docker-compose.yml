@@ -99,7 +99,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-missing}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
       LLM_COMPLETIONS_PATH: ${LLM_COMPLETIONS_PATH:-/chat/completions}
-      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
       MCP_CLIENT_ENABLED: ${MCP_CLIENT_ENABLED:-true}
       MCP_URL: http://mcp-server:8083
     ports: ["8082:8082"]

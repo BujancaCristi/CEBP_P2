@@ -87,6 +87,20 @@ def bump(k):
         stats[k] += 1
 
 
+seen_errors = {}
+
+
+def http_error(what, st, body):
+    """Counts an HTTP error and prints the first 3 of each (action, status) so failures are visible."""
+    bump("errors")
+    key = (what, st)
+    with lock:
+        seen_errors[key] = seen_errors.get(key, 0) + 1
+        n = seen_errors[key]
+    if n <= 3:
+        print(f"  {what} -> HTTP {st}: {str(body)[:300]}")
+
+
 def round_tick(sym, price):
     t = tick[sym]
     return round(round(price / t) * t, 4)
@@ -105,6 +119,16 @@ def drift(sym, elapsed_frac):
 
 def trader(idx, token):
     while time.time() < stop:
+        try:
+            step(token)
+        except Exception as e:  # one odd response must not stop this trader
+            bump("errors")
+            print("trader", idx, "error:", repr(e))
+            time.sleep(0.5)
+
+
+def step(token):
+    if True:
         frac = 1 - (stop - time.time()) / (args.minutes * 60)
         sym = rnd.choice(symbols)
         last[sym] = max(tick[sym], last[sym] * drift(sym, frac))
@@ -118,13 +142,17 @@ def trader(idx, token):
         if action < 0.25:
             # buy-from-offer, deliberately with a stale version sometimes -> 409 incidents
             st, offers = call("GET", f"/api/offers?symbol={sym}", token=token)
-            items = offers.get("items", offers) if isinstance(offers, dict) else offers
+            # S1 answers a list, or a page {"content": [...]}; an offer's id is "orderId"
+            items = (offers.get("content") or offers.get("items") or []) if isinstance(offers, dict) else offers
             if st == 200 and items:
                 off = rnd.choice(items)
                 seen = off["version"] - (1 if rnd.random() < 0.3 else 0)
-                st, body = call("POST", f"/api/offers/{off['id']}/buy",
+                st, body = call("POST", f"/api/offers/{off.get('orderId', off.get('id'))}/buy",
                                 {"qty": min(qty, off["remainingQty"]), "maxPrice": off["price"], "seenVersion": seen}, token)
-                bump("buys" if st == 200 else "conflicts" if st == 409 else "errors")
+                if st in (200, 409):
+                    bump("buys" if st == 200 else "conflicts")
+                else:
+                    http_error("buy offer", st, body)
         else:
             otype = "MARKET" if rnd.random() < 0.15 else "LIMIT"
             body = {"symbol": sym, "side": side, "type": otype, "qty": qty}
@@ -138,7 +166,7 @@ def trader(idx, token):
             elif st == 422:
                 bump("rejected")
             else:
-                bump("errors")
+                http_error(f"{otype} {side} order", st, resp)
         time.sleep(max(0.01, rnd.expovariate(args.rate)))
 
 

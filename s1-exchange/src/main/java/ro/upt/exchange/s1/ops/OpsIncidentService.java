@@ -21,7 +21,10 @@ import java.util.Map;
 
 /**
  * Real IncidentService implementation. <b>Owner: Paul.</b>
- * Saves the incident in a dedicated transaction (REQUIRES_NEW) and writes IncidentRaised to the outbox.
+ * Saves the incident and writes IncidentRaised to the outbox. Joins the caller's transaction when there is one
+ * (the incident may reference an order inserted in that same, still uncommitted transaction; a separate
+ * transaction could not see it and the order_id foreign key would fail), otherwise starts its own (callers
+ * that raise after a rollback, e.g. offer conflicts and rejected commands).
  */
 @Service
 public class OpsIncidentService implements IncidentService {
@@ -44,7 +47,7 @@ public class OpsIncidentService implements IncidentService {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public long raise(IncidentType type, IncidentSeverity severity, Long stockId, Long orderId, Long userId,
                       String message, Map<String, Object> details) {
         Incident incident = new Incident(type, severity, stockId, orderId, userId, message, details);

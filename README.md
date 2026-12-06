@@ -50,7 +50,7 @@ picked in `.env` only, no code change. The request goes to `LLM_BASE_URL` + `/ch
 
 | Provider | `LLM_BASE_URL` | `LLM_MODEL` (example) |
 |---|---|---|
-| Google Gemini (default, free tier) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
+| Google Gemini (default, free tier) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4.1-mini` |
 | Anthropic (OpenAI-compatible endpoint) | `https://api.anthropic.com/v1` | `claude-haiku-5-5` |
 | Groq | `https://api.groq.com/openai/v1` | a tool-calling model from your Groq console |

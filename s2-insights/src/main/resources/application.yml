@@ -22,6 +22,14 @@ spring:
       ack-mode: record
       concurrency: 3
   ai:
+    retry:
+      # Free LLM tiers limit tokens per minute (HTTP 429): wait and retry instead of failing the report.
+      on-http-codes: 429
+      max-attempts: 6
+      backoff:
+        initial-interval: 10s
+        multiplier: 2
+        max-interval: 60s
     openai:
       # Any OpenAI-compatible chat API; swap provider by config only (see README "Choosing the LLM").
       # Default: Gemini free tier. The request goes to <base-url><completions-path>.
@@ -30,7 +38,7 @@ spring:
       chat:
         completions-path: ${LLM_COMPLETIONS_PATH:/chat/completions}
         options:
-          model: ${LLM_MODEL:gemini-2.5-flash}
+          model: ${LLM_MODEL:gemini-3.5-flash-lite}
           temperature: 0.2
     mcp:
       client:
