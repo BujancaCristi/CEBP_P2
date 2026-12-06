@@ -14,7 +14,7 @@ S2_DB_URL=jdbc:postgresql://localhost:5433/insights KAFKA_BOOTSTRAP=localhost:90
 ```
 
 Environment: `S2_DB_URL/USER/PASSWORD`, `KAFKA_BOOTSTRAP`, `JWT_SECRET` (same as S1), `SERVICE_API_KEY`
-(the MCP server's `X-Api-Key`), `GEMINI_API_KEY`, `MCP_URL`, `INSIGHTS_ZONE`.
+(the MCP server's `X-Api-Key`), `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `MCP_URL`, `INSIGHTS_ZONE`.
 
 ## How the read model is built
 

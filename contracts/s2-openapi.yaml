@@ -232,9 +232,13 @@ components:
         fills: { type: integer }
         boughtQty: { type: integer }
         soldQty: { type: integer }
-        endInventory: { type: integer, description: Net shares (bought - sold) that day }
-        realizedPnl: { type: number, description: Cash P&L = sells - buys, inventory not marked to market }
+        endInventory: { type: [integer, 'null'], description: "Shares the bot held at the end of the day (from BotInventoryChanged; carried forward from an earlier day if it did not trade). null = unknown" }
+        realizedPnl: { type: number, description: Cash flow = sells - buys (inventory not marked to market) }
         avgSpreadBps: { type: [number, 'null'] }
+        maxInventory: { type: [integer, 'null'], description: The bot's max_inventory for this stock }
+        inventoryPctOfMax: { type: [number, 'null'], description: "endInventory / maxInventory x 100" }
+        close: { type: [number, 'null'], description: The stock's closing price that day }
+        pnl: { type: [number, 'null'], description: "Mark-to-market P&L: realizedPnl + (boughtQty - soldQty) x close. Negative = the bot lost money" }
     BotConfig:
       type: object
       required: [configId, botUserId, symbol, enabled, spreadBps, quoteQty, maxInventory, skewFactor, refreshMs, updatedAt]

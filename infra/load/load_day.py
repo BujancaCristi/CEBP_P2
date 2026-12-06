@@ -6,7 +6,8 @@ nightly report finds something: trends, a crash on one stock, bursts of buy-from
 
 Standard library only. Usage:
     python load_day.py --s1 http://localhost:8081 --minutes 10 --traders 4
-Traders are registered on the fly (trader-load-N / Load1234!). Ctrl-C stops it.
+The first three traders are the demo seed's trader/trader2/trader3 (they own shares to sell); any more are
+registered on the fly (trader-load-N / Load1234!). Ctrl-C stops it.
 """
 import argparse
 import json
@@ -22,6 +23,7 @@ ap.add_argument("--minutes", type=float, default=10)
 ap.add_argument("--traders", type=int, default=4)
 ap.add_argument("--rate", type=float, default=2.0, help="orders per second per trader")
 ap.add_argument("--seed", type=int, default=None)
+ap.add_argument("--no-seeded", action="store_true", help="register new traders instead of using trader/trader2/trader3")
 args = ap.parse_args()
 rnd = random.Random(args.seed)
 
@@ -44,9 +46,17 @@ def call(method, path, body=None, token=None):
             return e.code, txt
 
 
+# The demo seed's traders own 1 000 shares of every stock, so they can sell (the "crash" needs sellers).
+# Freshly registered traders only have cash; they are added when --traders asks for more than these.
+SEEDED = [("trader", "trader-password"), ("trader2", "trader-password"), ("trader3", "trader-password")]
+
+
 def login(i):
-    user = {"username": f"trader-load-{i}", "password": "Load1234!", "email": f"load{i}@example.com"}
-    call("POST", "/api/auth/register", user)
+    if i < len(SEEDED) and not args.no_seeded:
+        user = {"username": SEEDED[i][0], "password": SEEDED[i][1]}
+    else:
+        user = {"username": f"trader-load-{i}", "password": "Load1234!", "email": f"load{i}@example.com"}
+        call("POST", "/api/auth/register", user)
     st, body = call("POST", "/api/auth/login", {"username": user["username"], "password": user["password"]})
     if st != 200:
         raise SystemExit(f"login failed for {user['username']}: {st} {body}")

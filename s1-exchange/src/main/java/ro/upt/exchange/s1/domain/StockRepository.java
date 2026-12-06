@@ -25,4 +25,13 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
              WHERE id = :stockId
             """, nativeQuery = true)
     int updateValue(@Param("stockId") long stockId, @Param("value") BigDecimal value);
+
+    /** End of the trading day: today's last price becomes the reference for tomorrow's % change. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE stocks
+               SET previous_close = value, updated_at = now(), version = version + 1
+             WHERE previous_close <> value
+            """, nativeQuery = true)
+    int rollPreviousClose();
 }

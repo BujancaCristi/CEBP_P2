@@ -64,8 +64,7 @@ class McpToolsTest {
         assertEquals("Bot lost money on stock that moved > 5%", root.get("reason").asText());
 
         String applyUrl = root.get("applyUrl").asText();
-        assertTrue(applyUrl.contains("/admin/bots?"));
-        assertTrue(applyUrl.contains("configId=3"));
+        assertTrue(applyUrl.startsWith("/admin/bots/3?"));
         assertTrue(applyUrl.contains("spreadBps=120"));
     }
 }

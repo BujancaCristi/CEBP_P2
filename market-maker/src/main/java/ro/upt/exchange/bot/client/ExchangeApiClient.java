@@ -8,11 +8,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import ro.upt.exchange.bot.config.BotProperties;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * REST Client for S1 Exchange Core.
@@ -72,13 +74,12 @@ public class ExchangeApiClient {
     }
 
     public List<Map<String, Object>> getMyConfigs() {
-        ensureAuthenticated();
         try {
-            String json = restClient.get()
+            String json = withToken(token -> restClient.get()
                     .uri("/api/bots/me/configs")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + authToken)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .retrieve()
-                    .body(String.class);
+                    .body(String.class));
 
             return objectMapper.readValue(json, new TypeReference<>() {});
         } catch (Exception e) {
@@ -88,13 +89,12 @@ public class ExchangeApiClient {
     }
 
     public Map<String, Object> getStock(String symbol) {
-        ensureAuthenticated();
         try {
-            String json = restClient.get()
+            String json = withToken(token -> restClient.get()
                     .uri("/api/stocks/" + symbol)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + authToken)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .retrieve()
-                    .body(String.class);
+                    .body(String.class));
 
             return objectMapper.readValue(json, new TypeReference<>() {});
         } catch (Exception e) {
@@ -104,13 +104,12 @@ public class ExchangeApiClient {
     }
 
     public Map<String, Object> getBook(String symbol) {
-        ensureAuthenticated();
         try {
-            String json = restClient.get()
+            String json = withToken(token -> restClient.get()
                     .uri("/api/stocks/" + symbol + "/book")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + authToken)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .retrieve()
-                    .body(String.class);
+                    .body(String.class));
 
             return objectMapper.readValue(json, new TypeReference<>() {});
         } catch (Exception e) {
@@ -120,13 +119,12 @@ public class ExchangeApiClient {
     }
 
     public List<Map<String, Object>> getPortfolio() {
-        ensureAuthenticated();
         try {
-            String json = restClient.get()
+            String json = withToken(token -> restClient.get()
                     .uri("/api/portfolio")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + authToken)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .retrieve()
-                    .body(String.class);
+                    .body(String.class));
 
             return objectMapper.readValue(json, new TypeReference<>() {});
         } catch (Exception e) {
@@ -136,7 +134,6 @@ public class ExchangeApiClient {
     }
 
     public Long placeLimitOrder(String symbol, String side, BigDecimal price, long qty) {
-        ensureAuthenticated();
         try {
             Map<String, Object> orderReq = new LinkedHashMap<>();
             orderReq.put("symbol", symbol);
@@ -145,13 +142,13 @@ public class ExchangeApiClient {
             orderReq.put("price", price);
             orderReq.put("qty", qty);
 
-            String response = restClient.post()
+            String response = withToken(token -> restClient.post()
                     .uri("/api/orders")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + authToken)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(orderReq)
                     .retrieve()
-                    .body(String.class);
+                    .body(String.class));
 
             JsonNode root = objectMapper.readTree(response);
             if (root.has("id")) {
@@ -166,18 +163,36 @@ public class ExchangeApiClient {
     }
 
     public boolean cancelOrder(long orderId) {
-        ensureAuthenticated();
         try {
-            restClient.delete()
+            withToken(token -> {
+                restClient.delete()
                     .uri("/api/orders/" + orderId)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + authToken)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .retrieve()
                     .toBodilessEntity();
+                return null;
+            });
             log.debug("Cancelled order #{}", orderId);
             return true;
         } catch (Exception e) {
             log.warn("Failed to cancel order #{}: {}", orderId, e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Runs one authenticated call. S1's JWTs expire after 12 hours; on a 401 the bot logs in again and retries
+     * once, so it keeps quoting through the night instead of failing every call after expiry.
+     */
+    private <T> T withToken(Function<String, T> call) {
+        ensureAuthenticated();
+        try {
+            return call.apply(authToken);
+        } catch (HttpClientErrorException.Unauthorized e) {
+            log.warn("S1 rejected the bot's token (expired?); logging in again");
+            authToken = null;
+            ensureAuthenticated();
+            return call.apply(authToken);
         }
     }
 

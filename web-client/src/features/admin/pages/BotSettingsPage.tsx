@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import {
   Title, Text, Card, Group, Stack, Table, Badge, Switch, NumberInput,
   Button, Alert, Modal, Grid, ActionIcon, Loader, Box
@@ -10,6 +10,9 @@ import { adminApi, type BotConfig, type UpdateBotConfigInput } from '../api/admi
 export function BotSettingsPage() {
   const { token } = useAuth();
   const [searchParams] = useSearchParams();
+  // The report's Apply link is /admin/bots/{configId}?spreadBps=... (Application_Description §8);
+  // /admin/bots?configId=... works too.
+  const { configId: pathConfigId } = useParams();
 
   const [configs, setConfigs] = useState<BotConfig[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,7 +25,7 @@ export function BotSettingsPage() {
   const [saving, setSaving] = useState(false);
 
   // URL recommendation params
-  const paramConfigId = searchParams.get('configId');
+  const paramConfigId = pathConfigId ?? searchParams.get('configId');
   const paramSpreadBps = searchParams.get('spreadBps');
   const paramQuoteQty = searchParams.get('quoteQty');
   const paramMaxInventory = searchParams.get('maxInventory');

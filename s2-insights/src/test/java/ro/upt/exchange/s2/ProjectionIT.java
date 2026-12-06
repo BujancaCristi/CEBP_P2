@@ -83,7 +83,7 @@ class ProjectionIT {
     @Test
     void restIsProtectedAndServesTheReadModel() throws Exception {
         replayExamples();
-        mvc.perform(get("/api/stats/daily?date=2026-11-16")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/stats/daily?date=2026-11-16")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/stats/daily?date=2026-11-16").header("Authorization", "Bearer " + jwt("TRADER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].symbol").value("ACME"));
         mvc.perform(get("/api/bots/configs").header("Authorization", "Bearer " + jwt("TRADER"))).andExpect(status().isForbidden());

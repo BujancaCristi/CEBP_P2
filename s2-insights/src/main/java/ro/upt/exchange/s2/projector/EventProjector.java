@@ -67,6 +67,7 @@ public class EventProjector {
             case "PriceUpdated" -> { /* live price only; OHLC comes from trades */ }
             case "IncidentRaised", "IncidentUpdated" -> incident(p, occurredAt);
             case "BotConfigChanged" -> botConfig(p, occurredAt);
+            case "BotInventoryChanged" -> botInventory(p, occurredAt);
             default -> log.debug("Ignoring event type {}", type);
         }
         return true;
@@ -116,21 +117,20 @@ public class EventProjector {
                     new MapSqlParameterSource("u", user), Boolean.class));
             if (!isBot) continue;
             boolean bought = user == buyer;
-            long signedQty = bought ? qty : -qty;
-            // realized P&L: cash in from sells minus cash out from buys (simple cash P&L; inventory valued at 0)
+            // cash flow: cash in from sells minus cash out from buys. The query marks the net shares to the
+            // day's close to get the P&L; end_inventory comes from BotInventoryChanged (see botInventory).
             BigDecimal pnl = bought ? total.negate() : total;
             jdbc.update("""
-                    INSERT INTO bot_daily_stats (bot_user_id, symbol, day, fills, bought_qty, sold_qty, end_inventory, realized_pnl)
-                    VALUES (:user, :symbol, :day, 1, :bought, :sold, :signed, :pnl)
+                    INSERT INTO bot_daily_stats (bot_user_id, symbol, day, fills, bought_qty, sold_qty, realized_pnl)
+                    VALUES (:user, :symbol, :day, 1, :bought, :sold, :pnl)
                     ON CONFLICT (bot_user_id, symbol, day) DO UPDATE SET
                         fills = bot_daily_stats.fills + 1,
                         bought_qty = bot_daily_stats.bought_qty + EXCLUDED.bought_qty,
                         sold_qty = bot_daily_stats.sold_qty + EXCLUDED.sold_qty,
-                        end_inventory = bot_daily_stats.end_inventory + EXCLUDED.end_inventory,
                         realized_pnl = bot_daily_stats.realized_pnl + EXCLUDED.realized_pnl""",
                     new MapSqlParameterSource("user", user).addValue("symbol", symbol)
                             .addValue("day", day(executedAt)).addValue("bought", bought ? qty : 0)
-                            .addValue("sold", bought ? 0 : qty).addValue("signed", signedQty).addValue("pnl", pnl));
+                            .addValue("sold", bought ? 0 : qty).addValue("pnl", pnl));
         }
     }
 
@@ -178,5 +178,21 @@ public class EventProjector {
                         .addValue("maxInv", p.path("maxInventory").asLong())
                         .addValue("skew", p.path("skewFactor").decimalValue()).addValue("refresh", p.path("refreshMs").asInt())
                         .addValue("updatedAt", updatedAt.atOffset(java.time.ZoneOffset.UTC)));
+    }
+
+    /**
+     * The bot's absolute holding after one of its trades. Events of one symbol arrive in order (same key,
+     * same partition), so the last one of the day is the end-of-day inventory.
+     */
+    private void botInventory(JsonNode p, Instant occurredAt) {
+        Instant at = p.hasNonNull("at") ? OffsetDateTime.parse(p.path("at").asText()).toInstant() : occurredAt;
+        jdbc.update("""
+                INSERT INTO bot_daily_stats (bot_user_id, symbol, day, end_inventory, max_inventory)
+                VALUES (:user, :symbol, :day, :inventory, :max)
+                ON CONFLICT (bot_user_id, symbol, day) DO UPDATE SET
+                    end_inventory = EXCLUDED.end_inventory, max_inventory = EXCLUDED.max_inventory""",
+                new MapSqlParameterSource("user", p.path("botUserId").asLong()).addValue("symbol", p.path("symbol").asText())
+                        .addValue("day", day(at)).addValue("inventory", p.path("inventory").asLong())
+                        .addValue("max", p.path("maxInventory").asLong()));
     }
 }

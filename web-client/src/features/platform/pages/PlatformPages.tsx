@@ -20,12 +20,15 @@ function DemoBadge() {
   return MOCK_DATA ? <Badge color="yellow">Demo data</Badge> : null;
 }
 
-/** Live last prices: starts from GET /api/stocks and follows /topic/prices. */
+/**
+ * Live last prices: starts from GET /api/stocks and follows /topic/prices/{symbol}. S1 publishes one
+ * destination per stock; the simple broker matches the "*" pattern, so one subscription covers them all.
+ */
 function useLivePrices() {
   const { token } = useAuth();
   const stocks = useQuery({ queryKey: ['s1', 'stocks'], queryFn: () => platformApi.stocks(token), enabled: !!token });
   const [live, setLive] = useState<Record<string, number>>({});
-  useStomp<PriceUpdatedEvent>('/topic/prices', useCallback((p: PriceUpdatedEvent) => {
+  useStomp<PriceUpdatedEvent>('/topic/prices/*', useCallback((p: PriceUpdatedEvent) => {
     setLive((prev) => ({ ...prev, [p.symbol]: Number(p.value) }));
   }, []), !!token);
   const priceOf = (symbol: string, fallback: number) => live[symbol] ?? fallback;

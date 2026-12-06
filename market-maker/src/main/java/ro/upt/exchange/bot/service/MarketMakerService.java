@@ -196,36 +196,20 @@ public class MarketMakerService {
             long maxInventory = config.get("maxInventory") != null ? Long.parseLong(String.valueOf(config.get("maxInventory"))) : 2000;
             double skewFactor = config.get("skewFactor") != null ? Double.parseDouble(String.valueOf(config.get("skewFactor"))) : 0.5;
 
-            // Update inventory
+            // Real holdings from S1, so the skew and the max-inventory check use what the bot actually owns
+            // (not only what changed since the last fill notification).
+            updateInventoryFromPortfolio();
             long currentInventory = inventoryCache.getOrDefault(symbol, 0L);
 
-            // Compute half spread fraction (e.g. 80 bps -> 0.0080 / 2 = 0.0040)
-            BigDecimal halfSpreadFrac = BigDecimal.valueOf(spreadBps).divide(BigDecimal.valueOf(20000), 6, RoundingMode.HALF_UP);
-
-            // Inventory skew: shift prices based on holding
-            double halfMax = maxInventory / 2.0;
-            double normalizedInventorySkew = halfMax > 0 ? (currentInventory - halfMax) / halfMax : 0.0;
-            // Bound skew between -1.0 and 1.0
-            normalizedInventorySkew = Math.max(-1.0, Math.min(1.0, normalizedInventorySkew));
-
-            // Price shift factor
-            BigDecimal skewShift = BigDecimal.valueOf(normalizedInventorySkew * skewFactor).multiply(halfSpreadFrac);
-
-            BigDecimal skewedMid = midPrice.subtract(midPrice.multiply(skewShift));
-
-            BigDecimal bidPrice = skewedMid.multiply(BigDecimal.ONE.subtract(halfSpreadFrac)).setScale(2, RoundingMode.FLOOR);
-            BigDecimal askPrice = skewedMid.multiply(BigDecimal.ONE.add(halfSpreadFrac)).setScale(2, RoundingMode.CEILING);
-
-            // Ensure ask > bid
-            if (askPrice.compareTo(bidPrice) <= 0) {
-                askPrice = bidPrice.add(new BigDecimal("0.01"));
-            }
+            QuotePricer.Quote quote = QuotePricer.price(midPrice, spreadBps, currentInventory, maxInventory, skewFactor);
+            BigDecimal bidPrice = quote.bid();
+            BigDecimal askPrice = quote.ask();
 
             // Cancel previous active orders
             cancelQuotesForStock(symbol);
 
-            // Place BUY quote if inventory < maxInventory
-            if (currentInventory < maxInventory) {
+            // Place BUY quote only below max inventory (S1 raises BOT_INVENTORY_LIMIT when a fill reaches it)
+            if (quote.quoteBuy()) {
                 Long newBuyId = apiClient.placeLimitOrder(symbol, "BUY", bidPrice, quoteQty);
                 if (newBuyId != null) {
                     activeBuyOrders.put(symbol, newBuyId);
@@ -235,10 +219,13 @@ public class MarketMakerService {
                         symbol, currentInventory, maxInventory);
             }
 
-            // Place SELL quote
-            Long newSellId = apiClient.placeLimitOrder(symbol, "SELL", askPrice, quoteQty);
-            if (newSellId != null) {
-                activeSellOrders.put(symbol, newSellId);
+            // Place SELL quote (only what the bot has: S1 rejects a SELL without the shares)
+            long sellQty = Math.min(quoteQty, currentInventory);
+            if (sellQty > 0) {
+                Long newSellId = apiClient.placeLimitOrder(symbol, "SELL", askPrice, sellQty);
+                if (newSellId != null) {
+                    activeSellOrders.put(symbol, newSellId);
+                }
             }
 
             log.debug("Quoted {}: Bid {} @ {}, Ask {} @ {} (Inventory: {})",
@@ -249,27 +236,24 @@ public class MarketMakerService {
         }
     }
 
+    /** Mid price per §3.3 step 2: the last trade, or else the middle of the best bid and ask. */
     private BigDecimal calculateMidPrice(String symbol) {
-        // 1. Try order book bestBid and bestAsk
-        Map<String, Object> book = apiClient.getBook(symbol);
-        if (book != null && book.containsKey("bestBid") && book.containsKey("bestAsk")) {
-            Object bestBidObj = book.get("bestBid");
-            Object bestAskObj = book.get("bestAsk");
-            if (bestBidObj != null && bestAskObj != null) {
-                BigDecimal bBid = new BigDecimal(String.valueOf(bestBidObj));
-                BigDecimal bAsk = new BigDecimal(String.valueOf(bestAskObj));
-                if (bBid.compareTo(BigDecimal.ZERO) > 0 && bAsk.compareTo(BigDecimal.ZERO) > 0) {
-                    return bBid.add(bAsk).divide(BigDecimal.valueOf(2), 4, RoundingMode.HALF_UP);
-                }
+        Map<String, Object> stock = apiClient.getStock(symbol);
+        if (stock != null && stock.get("value") != null) {
+            BigDecimal last = new BigDecimal(String.valueOf(stock.get("value")));
+            if (last.compareTo(BigDecimal.ZERO) > 0) {
+                return last;
             }
         }
 
-        // 2. Fallback to stock's current traded value
-        Map<String, Object> stock = apiClient.getStock(symbol);
-        if (stock != null && stock.containsKey("value")) {
-            return new BigDecimal(String.valueOf(stock.get("value")));
+        Map<String, Object> book = apiClient.getBook(symbol);
+        if (book != null && book.get("bestBid") != null && book.get("bestAsk") != null) {
+            BigDecimal bBid = new BigDecimal(String.valueOf(book.get("bestBid")));
+            BigDecimal bAsk = new BigDecimal(String.valueOf(book.get("bestAsk")));
+            if (bBid.compareTo(BigDecimal.ZERO) > 0 && bAsk.compareTo(BigDecimal.ZERO) > 0) {
+                return bBid.add(bAsk).divide(BigDecimal.valueOf(2), 4, RoundingMode.HALF_UP);
+            }
         }
-
         return null;
     }
 

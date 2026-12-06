@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://exchange.upt.ro/events/schemas/BotInventoryChanged.schema.json",
+  "title": "BotInventoryChanged payload (exchange.bots)",
+  "description": "The market maker's absolute holding of one stock right after a trade it took part in. Produced by S1 ops/TradeMonitor in the settling transaction. S2 uses the last one of the day as end-of-day inventory.",
+  "type": "object",
+  "required": ["configId", "botUserId", "symbol", "inventory", "maxInventory", "at"],
+  "additionalProperties": false,
+  "properties": {
+    "configId": { "type": "integer", "minimum": 1 },
+    "botUserId": { "type": "integer", "minimum": 1 },
+    "symbol": { "type": "string", "maxLength": 10 },
+    "inventory": { "type": "integer", "minimum": 0, "description": "Shares held (portfolios.quantity), not a delta" },
+    "maxInventory": { "type": "integer", "minimum": 1 },
+    "at": { "type": "string", "format": "date-time" }
+  }
+}

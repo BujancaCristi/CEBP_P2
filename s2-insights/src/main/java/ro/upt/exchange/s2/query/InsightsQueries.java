@@ -23,8 +23,14 @@ public class InsightsQueries {
     public record Movers(LocalDate date, List<Mover> gainers, List<Mover> losers, List<Mover> mostTraded) {}
     public record TradeRow(long tradeId, String symbol, long buyerUserId, long sellerUserId, long qty,
                            BigDecimal price, BigDecimal totalValue, Instant executedAt) {}
+    /**
+     * One bot, one stock, one day. {@code endInventory} is the bot's real holding at the end of the day (carried
+     * forward from an earlier day when it did not trade); {@code realizedPnl} is the cash flow (sells - buys);
+     * {@code pnl} marks the day's net shares to the day's close, so buying into a falling market shows as a loss.
+     */
     public record BotStat(long botUserId, String symbol, LocalDate day, long quotesPlaced, long fills, long boughtQty,
-                          long soldQty, long endInventory, BigDecimal realizedPnl, BigDecimal avgSpreadBps) {}
+                          long soldQty, Long endInventory, BigDecimal realizedPnl, BigDecimal avgSpreadBps,
+                          Long maxInventory, BigDecimal inventoryPctOfMax, BigDecimal close, BigDecimal pnl) {}
     public record BotConfig(long configId, long botUserId, String symbol, boolean enabled, int spreadBps, long quoteQty,
                             long maxInventory, BigDecimal skewFactor, int refreshMs, Instant updatedAt) {}
     public record IncidentRow(long incidentId, String type, String severity, String symbol, Long orderId, String message,
@@ -88,11 +94,31 @@ public class InsightsQueries {
 
     public List<BotStat> botStats(LocalDate day, String symbol) {
         return jdbc.query("""
-                SELECT * FROM bot_daily_stats WHERE day = :day AND (CAST(:symbol AS TEXT) IS NULL OR symbol = :symbol) ORDER BY symbol""",
+                WITH s AS (
+                    SELECT b.*,
+                           COALESCE(b.end_inventory, (SELECT p.end_inventory FROM bot_daily_stats p
+                                                       WHERE p.bot_user_id = b.bot_user_id AND p.symbol = b.symbol
+                                                         AND p.day < b.day AND p.end_inventory IS NOT NULL
+                                                       ORDER BY p.day DESC LIMIT 1)) AS inventory,
+                           COALESCE(b.max_inventory, (SELECT c.max_inventory FROM bot_configs_view c
+                                                       WHERE c.bot_user_id = b.bot_user_id AND c.symbol = b.symbol
+                                                       LIMIT 1)) AS max_inv,
+                           d.close AS day_close
+                      FROM bot_daily_stats b
+                      LEFT JOIN daily_stock_stats d ON d.symbol = b.symbol AND d.day = b.day
+                     WHERE b.day = :day AND (CAST(:symbol AS TEXT) IS NULL OR b.symbol = :symbol))
+                SELECT s.*,
+                       CASE WHEN s.inventory IS NOT NULL AND s.max_inv > 0
+                            THEN ROUND(100.0 * s.inventory / s.max_inv, 1) END AS inventory_pct,
+                       s.realized_pnl + COALESCE((s.bought_qty - s.sold_qty) * s.day_close, 0) AS mtm_pnl
+                  FROM s ORDER BY s.symbol""",
                 new MapSqlParameterSource("day", day).addValue("symbol", symbol),
                 (rs, i) -> new BotStat(rs.getLong("bot_user_id"), rs.getString("symbol"), rs.getObject("day", LocalDate.class),
                         rs.getLong("quotes_placed"), rs.getLong("fills"), rs.getLong("bought_qty"), rs.getLong("sold_qty"),
-                        rs.getLong("end_inventory"), rs.getBigDecimal("realized_pnl"), rs.getBigDecimal("avg_spread_bps")));
+                        (Long) rs.getObject("inventory"), rs.getBigDecimal("realized_pnl"), rs.getBigDecimal("avg_spread_bps"),
+                        (Long) rs.getObject("max_inv"), rs.getBigDecimal("inventory_pct"), rs.getBigDecimal("day_close"),
+                        rs.getBigDecimal("mtm_pnl") == null ? null
+                                : rs.getBigDecimal("mtm_pnl").setScale(2, java.math.RoundingMode.HALF_UP)));
     }
 
     public List<BotConfig> botConfigs(String symbol) {

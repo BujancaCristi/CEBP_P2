@@ -16,7 +16,7 @@
         "TradeExecuted",
         "PriceUpdated",
         "IncidentRaised", "IncidentUpdated",
-        "BotConfigChanged"
+        "BotConfigChanged", "BotInventoryChanged"
       ]
     },
     "occurredAt": { "type": "string", "format": "date-time" },
@@ -35,6 +35,8 @@
     { "if": { "properties": { "type": { "enum": ["IncidentRaised", "IncidentUpdated"] } } },
       "then": { "properties": { "payload": { "$ref": "schemas/IncidentEvent.schema.json" } } } },
     { "if": { "properties": { "type": { "const": "BotConfigChanged" } } },
-      "then": { "properties": { "payload": { "$ref": "schemas/BotConfigChanged.schema.json" } } } }
+      "then": { "properties": { "payload": { "$ref": "schemas/BotConfigChanged.schema.json" } } } },
+    { "if": { "properties": { "type": { "const": "BotInventoryChanged" } } },
+      "then": { "properties": { "payload": { "$ref": "schemas/BotInventoryChanged.schema.json" } } } }
   ]
 }

@@ -41,7 +41,7 @@ The key keeps every stock's events ordered.
 | `exchange.trades` | symbol | `TradeExecuted` | S1 trading via outbox | S2 |
 | `exchange.prices` | symbol | `PriceUpdated` | S1 trading via outbox | S2 |
 | `exchange.incidents` | symbol or `global` | `IncidentRaised`, `IncidentUpdated` | S1 ops (Paul) via outbox | S2 |
-| `exchange.bots` | symbol | `BotConfigChanged` | S1 ops (Paul) via outbox | S2 |
+| `exchange.bots` | symbol | `BotConfigChanged`, `BotInventoryChanged` | S1 ops (Paul) via outbox | S2 |
 
 S2 consumes the five public topics in consumer group `s2-insights` and commits offsets only
 after its database transaction commits.
@@ -57,6 +57,8 @@ after its database transaction commits.
 | `DELETE /api/orders/{id}` applied | `OrderCancelled` (`reason` = `CANCELLED_BY_USER`) |
 | `PATCH /api/orders/{id}` applied | `OrderUpdated` (new `price`/`qty`, `version` + 1), then any fills as above |
 | `POST /api/offers/{id}/buy` | `OrderPlaced` + `OrderUpdated` (buyer's order, `FILLED`), `OrderUpdated` (offer), `TradeExecuted`, `PriceUpdated` |
+| any trade with the market maker on one side | also `BotInventoryChanged` (the bot's holding after the trade); if a bot BUY takes it to `max_inventory`, `IncidentRaised` `BOT_INVENTORY_LIMIT` |
+| any trade more than `exchange.ops.price-spike-pct` (5 %) from the price before the command | also `IncidentRaised` `PRICE_SPIKE` (once per command) |
 
 `OrderUpdated` carries the full current state of the order (not a delta), so a consumer can
 always upsert. `remainingQty` and `status` together tell you what happened.
@@ -71,6 +73,7 @@ schemas/TradeExecuted.schema.json
 schemas/PriceUpdated.schema.json
 schemas/IncidentEvent.schema.json   IncidentRaised / IncidentUpdated payload
 schemas/BotConfigChanged.schema.json
+schemas/BotInventoryChanged.schema.json
 examples/<Type>.json            one full message (envelope + payload) per type, used by the mocks
 ```
 

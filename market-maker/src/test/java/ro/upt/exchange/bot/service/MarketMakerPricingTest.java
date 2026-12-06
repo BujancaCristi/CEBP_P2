@@ -4,70 +4,73 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Unit tests for market maker quote pricing, spread application, and inventory skew.
- * <b>Owner: Paul.</b>
+ * Unit tests for the market maker's quote pricing (Application_Description §3.3): spread around the mid,
+ * inventory skew and the max-inventory stop. They call {@link QuotePricer}, the code the bot quotes with.
  */
 class MarketMakerPricingTest {
 
+    private static final BigDecimal MID = new BigDecimal("100.00");
+
     @Test
-    @DisplayName("Symmetric spread around mid price with zero inventory skew")
-    void testSymmetricSpread() {
-        BigDecimal midPrice = new BigDecimal("100.00");
-        int spreadBps = 100; // 1.00% total spread -> 0.50% on each side
+    @DisplayName("Symmetric spread around the mid when inventory is exactly half of max")
+    void symmetricSpread() {
+        QuotePricer.Quote q = QuotePricer.price(MID, 100, 1000, 2000, 0.5);
 
-        BigDecimal halfSpreadFrac = BigDecimal.valueOf(spreadBps).divide(BigDecimal.valueOf(20000), 6, RoundingMode.HALF_UP);
-        assertEquals(new BigDecimal("0.005000"), halfSpreadFrac);
-
-        BigDecimal bid = midPrice.multiply(BigDecimal.ONE.subtract(halfSpreadFrac)).setScale(2, RoundingMode.FLOOR);
-        BigDecimal ask = midPrice.multiply(BigDecimal.ONE.add(halfSpreadFrac)).setScale(2, RoundingMode.CEILING);
-
-        assertEquals(new BigDecimal("99.50"), bid);
-        assertEquals(new BigDecimal("100.50"), ask);
-        assertTrue(ask.compareTo(bid) > 0);
+        assertEquals(new BigDecimal("99.50"), q.bid());
+        assertEquals(new BigDecimal("100.50"), q.ask());
+        assertTrue(q.quoteBuy());
     }
 
     @Test
-    @DisplayName("Inventory skew shifts both bid and ask lower when holding excess inventory")
-    void testInventorySkewExcessHoldings() {
-        BigDecimal midPrice = new BigDecimal("100.00");
-        int spreadBps = 80; // 0.8% total spread -> 0.4% half spread
-        long maxInventory = 2000;
-        double skewFactor = 0.5;
+    @DisplayName("Holding more than half of max moves both prices down")
+    void excessInventorySkewsDown() {
+        QuotePricer.Quote neutral = QuotePricer.price(MID, 80, 1000, 2000, 0.5);
+        QuotePricer.Quote heavy = QuotePricer.price(MID, 80, 1500, 2000, 0.5);
 
-        BigDecimal halfSpreadFrac = BigDecimal.valueOf(spreadBps).divide(BigDecimal.valueOf(20000), 6, RoundingMode.HALF_UP);
-
-        // Case 1: Inventory is at 1500 (more than half of max 1000)
-        long currentInventory = 1500;
-        double halfMax = maxInventory / 2.0;
-        double normalizedSkew = (currentInventory - halfMax) / halfMax; // (1500 - 1000)/1000 = 0.5
-        assertEquals(0.5, normalizedSkew, 0.001);
-
-        BigDecimal skewShift = BigDecimal.valueOf(normalizedSkew * skewFactor).multiply(halfSpreadFrac);
-        BigDecimal skewedMid = midPrice.subtract(midPrice.multiply(skewShift));
-
-        // Mid should shift down from 100.00
-        assertTrue(skewedMid.compareTo(midPrice) < 0);
-
-        BigDecimal bid = skewedMid.multiply(BigDecimal.ONE.subtract(halfSpreadFrac)).setScale(2, RoundingMode.FLOOR);
-        BigDecimal ask = skewedMid.multiply(BigDecimal.ONE.add(halfSpreadFrac)).setScale(2, RoundingMode.CEILING);
-
-        // Normal unskewed bid was 99.60, ask was 100.40
-        assertTrue(bid.compareTo(new BigDecimal("99.60")) < 0);
-        assertTrue(ask.compareTo(new BigDecimal("100.40")) < 0);
+        assertEquals(new BigDecimal("99.60"), neutral.bid());
+        assertEquals(new BigDecimal("100.40"), neutral.ask());
+        assertTrue(heavy.bid().compareTo(neutral.bid()) < 0);
+        assertTrue(heavy.ask().compareTo(neutral.ask()) < 0);
     }
 
     @Test
-    @DisplayName("Inventory at or above max suppresses BUY quotes")
-    void testMaxInventorySuppression() {
-        long currentInventory = 2000;
-        long maxInventory = 2000;
+    @DisplayName("Holding less than half of max moves both prices up")
+    void lowInventorySkewsUp() {
+        QuotePricer.Quote neutral = QuotePricer.price(MID, 80, 1000, 2000, 0.5);
+        QuotePricer.Quote light = QuotePricer.price(MID, 80, 0, 2000, 0.5);
 
-        boolean canBuy = currentInventory < maxInventory;
-        assertFalse(canBuy, "Market maker should halt BUY quoting once max inventory is reached");
+        assertTrue(light.bid().compareTo(neutral.bid()) > 0);
+        assertTrue(light.ask().compareTo(neutral.ask()) > 0);
+    }
+
+    @Test
+    @DisplayName("Skew is capped: far above max shifts no more than at max")
+    void skewIsCapped() {
+        QuotePricer.Quote atMax = QuotePricer.price(MID, 80, 2000, 2000, 0.5);
+        QuotePricer.Quote farAbove = QuotePricer.price(MID, 80, 50_000, 2000, 0.5);
+
+        assertEquals(atMax.bid(), farAbove.bid());
+        assertEquals(atMax.ask(), farAbove.ask());
+    }
+
+    @Test
+    @DisplayName("At or above max inventory the BUY side is not quoted")
+    void maxInventorySuppressesBuy() {
+        assertFalse(QuotePricer.price(MID, 80, 2000, 2000, 0.5).quoteBuy());
+        assertFalse(QuotePricer.price(MID, 80, 2500, 2000, 0.5).quoteBuy());
+        assertTrue(QuotePricer.price(MID, 80, 1999, 2000, 0.5).quoteBuy());
+    }
+
+    @Test
+    @DisplayName("Ask is always above bid, even for a tiny spread on a cheap stock")
+    void askAboveBid() {
+        QuotePricer.Quote q = QuotePricer.price(new BigDecimal("0.05"), 1, 1000, 2000, 0.5);
+
+        assertTrue(q.ask().compareTo(q.bid()) > 0);
+        assertTrue(q.bid().signum() > 0);
     }
 }

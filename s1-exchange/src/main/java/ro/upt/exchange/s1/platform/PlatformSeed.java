@@ -37,8 +37,14 @@ public class PlatformSeed {
             new SeedStock("BRSV", "Banat River Bank", "Financials", "27.45"),
             new SeedStock("TIMS", "Timis Foods", "Consumer", "15.20"));
 
-    static final long BOT_SHARES = 5_000;
-    static final long TRADER_SHARES = 300;
+    /*
+     * The bot starts at 2 000 of a 3 000-share cap (67 %). A sell-off on one stock during the demo day
+     * (infra/load) pushes it past 80 % and up to the cap, so the nightly report's inventory rules can fire.
+     * The seeded traders hold enough shares to cause that sell-off.
+     */
+    static final long BOT_SHARES = 2_000;
+    static final long BOT_MAX_INVENTORY = 3_000;
+    static final long TRADER_SHARES = 1_000;
     static final BigDecimal BOT_CASH = new BigDecimal("2000000.00");
 
     /** Runs before ops/BotConfigSeed (order 100), which then finds the bot configs already there. */
@@ -71,8 +77,8 @@ public class PlatformSeed {
                 for (Account t : traderAccounts) {
                     position(portfolios, t.getId(), stock.getId(), TRADER_SHARES, price);
                 }
-                // spread 50 bps, 20 shares per quote, inventory cap 10 000 shares
-                botConfigs.save(new BotConfig(bot.getId(), stock.getId(), 50, 20, 10_000));
+                // spread 50 bps, 20 shares per quote
+                botConfigs.save(new BotConfig(bot.getId(), stock.getId(), 50, 20, BOT_MAX_INVENTORY));
             }
             // Publish BotConfigChanged once so S2 (and the nightly report) know the settings from the first minute.
             tx.executeWithoutResult(status -> {

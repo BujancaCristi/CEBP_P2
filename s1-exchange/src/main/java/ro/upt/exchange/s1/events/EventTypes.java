@@ -27,6 +27,8 @@ public final class EventTypes {
 
     // exchange.bots
     public static final String BOT_CONFIG_CHANGED = "BotConfigChanged";
+    /** The bot's real holdings after one of its trades (S2 needs them for the 80 % of max-inventory rule). */
+    public static final String BOT_INVENTORY_CHANGED = "BotInventoryChanged";
 
     /** Key used on exchange.incidents when the incident is not about one stock. */
     public static final String GLOBAL_KEY = "global";

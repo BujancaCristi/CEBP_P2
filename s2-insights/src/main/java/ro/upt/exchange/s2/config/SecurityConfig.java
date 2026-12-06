@@ -54,7 +54,11 @@ public class SecurityConfig {
                 .requestMatchers("/api/bots/**", "/api/incidents/**").hasAnyRole("ADMIN", "SERVICE")
                 .requestMatchers("/api/trades/**").hasAnyRole("TRADER", "ADMIN", "MARKET_MAKER", "SERVICE")
                 .requestMatchers("/api/**").hasAnyRole("TRADER", "ADMIN", "MARKET_MAKER")
-                .anyRequest().denyAll());
+                .anyRequest().denyAll())
+            // No or expired token -> 401 so the web app sends the user back to login; a wrong role stays 403.
+            .exceptionHandling(e -> e.authenticationEntryPoint(
+                new org.springframework.security.web.authentication.HttpStatusEntryPoint(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED)));
         return http.build();
     }
 

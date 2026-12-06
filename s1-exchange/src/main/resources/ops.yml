@@ -3,3 +3,8 @@ spring:
   application:
     ops:
       enabled: true
+
+exchange:
+  ops:
+    # A trade this many percent away from the price before the command raises a PRICE_SPIKE incident.
+    price-spike-pct: ${PRICE_SPIKE_PCT:5}

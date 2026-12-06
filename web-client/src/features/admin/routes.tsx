@@ -8,5 +8,6 @@ import { IncidentsPage } from './pages/IncidentsPage';
  */
 export const adminRoutes: RouteObject[] = [
   { path: 'admin/bots', element: <BotSettingsPage /> },
+  { path: 'admin/bots/:configId', element: <BotSettingsPage /> },
   { path: 'admin/incidents', element: <IncidentsPage /> },
 ];

@@ -88,12 +88,18 @@ Neither the agent nor the MCP server ever writes directly to any database.
       "fills": 45,
       "boughtQty": 1200,
       "soldQty": 1000,
-      "endInventory": 200,
-      "realizedPnl": -150.25,
-      "avgSpreadBps": 85.0
+      "endInventory": 2460,
+      "realizedPnl": -24850.25,
+      "avgSpreadBps": null,
+      "maxInventory": 3000,
+      "inventoryPctOfMax": 82.0,
+      "close": 123.90,
+      "pnl": -70.25
     }
   ]
   ```
+  `endInventory` is the bot's real holding at the end of the day; `pnl` marks the day's net shares to the
+  close (`realizedPnl + (boughtQty - soldQty) x close`), so `pnl < 0` means the bot lost money.
 
 ---
 
@@ -168,7 +174,7 @@ Neither the agent nor the MCP server ever writes directly to any database.
   1. Queries S2 `GET /api/bots/configs` to find the existing config by `configId`.
   2. Validates ranges and identifies differences.
   3. Constructs `applyUrl`, e.g.:
-     `http://localhost:3000/admin/bots?configId=3&spreadBps=120&reason=Bot+lost+money`
+     `/admin/bots/3?source=report&spreadBps=120&reason=Bot+lost+money` (send_report prefixes `WEB_URL`)
   4. Returns recommendation structure.
 * **Returns**:
   ```json
@@ -189,7 +195,7 @@ Neither the agent nor the MCP server ever writes directly to any database.
       "enabled": true
     },
     "reason": "Bot lost money on stock that moved > 5%; widened spread by 1.5x",
-    "applyUrl": "/admin/bots?configId=3&spreadBps=120"
+    "applyUrl": "/admin/bots/3?source=report&spreadBps=120"
   }
   ```
 

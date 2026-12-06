@@ -23,12 +23,14 @@ spring:
       concurrency: 3
   ai:
     openai:
-      # Gemini free tier through its OpenAI-compatible endpoint; swap provider by config only.
-      api-key: ${GEMINI_API_KEY:missing}
+      # Any OpenAI-compatible chat API; swap provider by config only (see README "Choosing the LLM").
+      # Default: Gemini free tier. The request goes to <base-url><completions-path>.
+      api-key: ${LLM_API_KEY:missing}
       base-url: ${LLM_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
       chat:
+        completions-path: ${LLM_COMPLETIONS_PATH:/chat/completions}
         options:
-          model: ${LLM_MODEL:gemini-2.0-flash}
+          model: ${LLM_MODEL:gemini-2.5-flash}
           temperature: 0.2
     mcp:
       client:

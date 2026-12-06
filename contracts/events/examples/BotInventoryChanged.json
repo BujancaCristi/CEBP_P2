@@ -1,0 +1,14 @@
+{
+  "eventId": "b2c3d4e5-0000-4000-8000-000000000002",
+  "type": "BotInventoryChanged",
+  "occurredAt": "2026-11-16T14:03:11.204Z",
+  "schemaVersion": 1,
+  "payload": {
+    "configId": 3,
+    "botUserId": 2,
+    "symbol": "ACME",
+    "inventory": 2460,
+    "maxInventory": 3000,
+    "at": "2026-11-16T14:03:11.204Z"
+  }
+}

@@ -121,14 +121,10 @@ public class ExchangeMcpTools {
         if (refreshMs != null) proposedSettings.put("refreshMs", Math.max(200, refreshMs));
         if (enabled != null) proposedSettings.put("enabled", enabled);
 
-        StringBuilder urlBuilder = new StringBuilder("/admin/bots?");
-        urlBuilder.append("configId=").append(configId);
-        if (spreadBps != null) urlBuilder.append("&spreadBps=").append(spreadBps);
-        if (quoteQty != null) urlBuilder.append("&quoteQty=").append(quoteQty);
-        if (maxInventory != null) urlBuilder.append("&maxInventory=").append(maxInventory);
-        if (skewFactor != null) urlBuilder.append("&skewFactor=").append(skewFactor);
-        if (refreshMs != null) urlBuilder.append("&refreshMs=").append(refreshMs);
-        if (enabled != null) urlBuilder.append("&enabled=").append(enabled);
+        // Same values as "proposed" (after clamping), in the shape of Application_Description §8:
+        // /admin/bots/{configId}?spreadBps=80&reason=...
+        StringBuilder urlBuilder = new StringBuilder("/admin/bots/").append(configId).append("?source=report");
+        proposedSettings.forEach((key, value) -> urlBuilder.append('&').append(key).append('=').append(value));
         if (reason != null) urlBuilder.append("&reason=").append(URLEncoder.encode(reason, StandardCharsets.UTF_8));
 
         Map<String, Object> result = new LinkedHashMap<>();

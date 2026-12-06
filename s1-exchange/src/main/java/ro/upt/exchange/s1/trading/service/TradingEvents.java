@@ -13,6 +13,7 @@ import ro.upt.exchange.s1.events.EventTypes;
 import ro.upt.exchange.s1.events.OrderEventPayload;
 import ro.upt.exchange.s1.events.PriceUpdatedPayload;
 import ro.upt.exchange.s1.events.TradeExecutedPayload;
+import ro.upt.exchange.s1.ops.TradeMonitor;
 import ro.upt.exchange.s1.platform.EventOutbox;
 import ro.upt.exchange.s1.realtime.LivePublisher;
 
@@ -32,12 +33,15 @@ public class TradingEvents {
     private final LivePublisher live;
     private final ExchangeTopics topics;
     private final BookService books;
+    private final TradeMonitor monitor;
 
-    public TradingEvents(EventOutbox outbox, LivePublisher live, ExchangeTopics topics, BookService books) {
+    public TradingEvents(EventOutbox outbox, LivePublisher live, ExchangeTopics topics, BookService books,
+                         TradeMonitor monitor) {
         this.outbox = outbox;
         this.live = live;
         this.topics = topics;
         this.books = books;
+        this.monitor = monitor;
     }
 
     public void orderPlaced(Order o, Stock s) {
@@ -54,9 +58,11 @@ public class TradingEvents {
         emitOrder(type, o, s);
     }
 
+    /** {@code s} must be the stock as loaded before the command (its value is the price before this trade). */
     public void tradeExecuted(Trade t, Stock s) {
         TradeExecutedPayload p = TradeExecutedPayload.from(t, s.getSymbol());
         outbox.add(topics.trades(), s.getSymbol(), EventTypes.TRADE_EXECUTED, p);
+        monitor.afterTrade(t, s);
         afterCommit(() -> live.tradeExecuted(p));
     }
 

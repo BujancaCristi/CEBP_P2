@@ -2,7 +2,7 @@
 #   cp .env.example .env && docker compose up --build
 # Web app http://localhost | Mailpit http://localhost:8025 | Kafka UI http://localhost:8090
 # S1 Swagger http://localhost:8081/swagger-ui.html | S2 Swagger http://localhost:8082/swagger-ui.html
-# MCP server (SSE) http://localhost:8083/sse
+# MCP server (SSE, for MCP Inspector / the S2 agent) http://localhost:8083/sse
 services:
   exchange-db:
     image: postgres:16-alpine
@@ -95,7 +95,11 @@ services:
       KAFKA_BOOTSTRAP: kafka:9092
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       SERVICE_API_KEY: ${SERVICE_API_KEY:?SERVICE_API_KEY is required}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-missing}
+      # LLM for the nightly report: any OpenAI-compatible API (README "Choosing the LLM"). Default: Gemini.
+      LLM_API_KEY: ${LLM_API_KEY:-missing}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      LLM_COMPLETIONS_PATH: ${LLM_COMPLETIONS_PATH:-/chat/completions}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
       MCP_CLIENT_ENABLED: ${MCP_CLIENT_ENABLED:-true}
       MCP_URL: http://mcp-server:8083
     ports: ["8082:8082"]
