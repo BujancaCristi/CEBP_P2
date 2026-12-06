@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "generate:api": "openapi-typescript ../contracts/s1/platform.yaml -o src/api/generated/s1-platform.d.ts && openapi-typescript ../contracts/s1/trading.yaml -o src/api/generated/s1-trading.d.ts && openapi-typescript ../contracts/s1/ops.yaml -o src/api/generated/s1-ops.d.ts && openapi-typescript ../contracts/s2-openapi.yaml -o src/api/generated/s2-insights.d.ts"
   },
   "dependencies": {
     "@mantine/core": "^7.17.0",
@@ -20,11 +22,13 @@
     "recharts": "^2.15.1"
   },
   "devDependencies": {
+    "@types/node": "^22.13.4",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.3.4",
-    "@types/node": "^22.13.4",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.7.3",
-    "vite": "^6.1.0"
+    "vite": "^6.1.0",
+    "vitest": "^4.1.12"
   }
 }

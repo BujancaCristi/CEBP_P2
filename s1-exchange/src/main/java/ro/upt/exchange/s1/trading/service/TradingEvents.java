@@ -74,7 +74,8 @@ public class TradingEvents {
 
     /** Live-only (the book is derived state; S2 rebuilds it from order events if it ever needs to). */
     public void bookChanged(Stock s) {
-        afterCommit(() -> live.bookChanged(books.snapshot(s, BookService.DEFAULT_DEPTH)));
+        String symbol = s.getSymbol();
+        afterCommit(() -> live.bookChanged(books.snapshot(symbol, BookService.DEFAULT_DEPTH)));
     }
 
     private void emitOrder(String type, Order o, Stock s) {

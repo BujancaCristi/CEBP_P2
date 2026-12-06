@@ -6,7 +6,7 @@ info:
     Statistics built from S1's Kafka events, plus the nightly report trigger. **Owner: Cristi.**
 
     * Auth: `Authorization: Bearer <JWT>` issued by S1 (same `JWT_SECRET`), or `X-Api-Key` for the
-      MCP server on the endpoints tagged *MCP* (`/api/trades`, `/api/bots/*`, `/api/incidents*`).
+      MCP server on the endpoints tagged *MCP* (`/api/stats/*`, `/api/trades`, `/api/bots/*`, `/api/incidents*`).
     * Dates are ISO `YYYY-MM-DD` in the exchange's day zone; `since` is an ISO instant.
     * Nothing here writes to any database. `POST /api/agent/run` emails a report and returns it.
 servers:

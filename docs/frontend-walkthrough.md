@@ -1,7 +1,6 @@
 # Frontend walkthrough (web-client)
 
-Status on 16 Nov 2026. The web client is not runnable yet: the Vite project, the app shell and the
-router do not exist. What exists are the feature folders, written against the contracts.
+Status: all four frontend feature slices, the Vite + Mantine shell, router, STOMP hook, and OpenAPI TypeScript types (`src/api/generated/`) are integrated and runnable (`npm run dev` / `npm run build` / `docker compose up --build`).
 
 ## 1. Layout and ownership
 
@@ -10,10 +9,10 @@ web-client/src/
   app/          Cezar   router, layout, auth context (useAuth), useStomp hook
   api/          Cezar   generated API clients
   features/
-    platform/   Cezar   Login, Register, Market, Portfolio, My orders, My trades
-    trading/    Patric  Stock page, order book, offers + buy dialog, order form   (written)
-    insights/   Cristi  PriceChart, MarketMovers, Statistics page, Admin > Reports (written)
-    admin/      Paul    Admin > Bot settings, Admin > Incidents                    (not started)
+    platform/   Cezar   Login, Register, Market, Portfolio, My orders, My trades   (integrated)
+    trading/    Patric  Stock page, order book, offers + buy dialog, order form    (integrated)
+    insights/   Cristi  PriceChart, MarketMovers, Statistics page, Admin > Reports (integrated)
+    admin/      Paul    Admin > Bot settings, Admin > Incidents                    (integrated)
 ```
 
 Each feature has a `routes.tsx` that exports its pages. Cezar's router imports all four once, so
@@ -56,25 +55,25 @@ Files in `features/insights/`:
 
 Dependencies: Mantine, TanStack Query, Recharts and react-markdown. No other libraries.
 
-## 5. Platform (Cezar, not started)
+## 5. Platform (Cezar, integrated)
 
 Login, Register, the Market page (uses `<MarketMovers />`), Portfolio, My orders (cancel and modify
 through the trading API) and My trades. The app shell with the role-based menu also belongs here.
 
-## 6. Admin (Paul, not started)
+## 6. Admin (Paul, integrated)
 
-Bot settings (editable, pre-filled from the `?spreadBps=` query of the report's Apply link) and
-Incidents (list, filters, status change). Contract in `contracts/s1/ops.yaml` once it exists.
+Bot settings (editable, pre-filled from `/admin/bots/:configId?spreadBps=...` report Apply links) and
+Incidents (list, dual status+type filters, status change). Contract in `contracts/s1/ops.yaml`.
 
-## 7. What is missing before anything runs
+## 7. Running and testing
 
-1. The Vite + TypeScript + Mantine project with `package.json` and the nginx config (Cezar).
-2. `app/auth` (`useAuth`) and `app/stomp` (`useStomp`), which the trading and insights features import.
-3. The router that mounts each feature's `routes.tsx`.
-4. The generated API clients in `api/`.
-5. The platform and admin features.
-
-Until items 1 to 3 exist, no feature can be type-checked or rendered.
+```bash
+cd web-client
+npm ci
+npm run generate:api   # regenerate OpenAPI TypeScript types from contracts/
+npm test               # Vitest unit tests
+npm run build          # TypeScript check + Vite production build
+```
 
 ## 8. Checking the work
 

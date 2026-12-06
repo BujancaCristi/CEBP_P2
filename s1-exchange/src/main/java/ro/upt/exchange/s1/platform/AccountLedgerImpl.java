@@ -29,6 +29,9 @@ public class AccountLedgerImpl implements AccountLedger {
 
     @Override
     public void reserveCash(long accountId, BigDecimal amount) {
+        if (amount.signum() < 0) {
+            throw new IllegalArgumentException("Cash amount must not be negative");
+        }
         if (amount.signum() != 0 && accounts.reserveCash(accountId, amount) == 0) {
             throw new InsufficientFundsException(accountId, amount);
         }
@@ -36,6 +39,9 @@ public class AccountLedgerImpl implements AccountLedger {
 
     @Override
     public void releaseCash(long accountId, BigDecimal amount) {
+        if (amount.signum() < 0) {
+            throw new IllegalArgumentException("Cash amount must not be negative");
+        }
         if (amount.signum() != 0 && accounts.releaseCash(accountId, amount) == 0) {
             throw new IllegalStateException("Cash release exceeds the account reservation");
         }
@@ -43,6 +49,9 @@ public class AccountLedgerImpl implements AccountLedger {
 
     @Override
     public void reserveShares(long accountId, long stockId, long qty) {
+        if (qty < 0) {
+            throw new IllegalArgumentException("Share quantity must not be negative");
+        }
         if (qty != 0 && portfolios.reserveShares(accountId, stockId, qty) == 0) {
             throw new InsufficientSharesException(accountId, stockId, qty);
         }
@@ -50,6 +59,9 @@ public class AccountLedgerImpl implements AccountLedger {
 
     @Override
     public void releaseShares(long accountId, long stockId, long qty) {
+        if (qty < 0) {
+            throw new IllegalArgumentException("Share quantity must not be negative");
+        }
         if (qty != 0 && portfolios.releaseShares(accountId, stockId, qty) == 0) {
             throw new IllegalStateException("Share release exceeds the portfolio reservation");
         }

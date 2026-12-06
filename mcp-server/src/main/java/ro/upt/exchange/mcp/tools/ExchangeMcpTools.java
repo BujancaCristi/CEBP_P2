@@ -90,9 +90,13 @@ public class ExchangeMcpTools {
         log.info("Tool called: propose_bot_config_change(configId={}, spreadBps={}, quoteQty={}, maxInventory={}, enabled={}, reason={})",
                 configId, spreadBps, quoteQty, maxInventory, enabled, reason);
 
+        if (configId == null) {
+            return "{\"error\":\"configId is required\"}";
+        }
+
         Map<String, Object> currentSettings = new LinkedHashMap<>();
         Map<String, Object> proposedSettings = new LinkedHashMap<>();
-        String symbol = "UNKNOWN";
+        String symbol = null;
 
         try {
             String configsJson = s2Client.getBotConfigs(null);
@@ -114,10 +118,17 @@ public class ExchangeMcpTools {
             log.warn("Could not retrieve current config for #{}: {}", configId, e.getMessage());
         }
 
+        if (symbol == null) {
+            return "{\"error\":\"Bot config not found for configId=" + configId + "\"}";
+        }
+
         if (spreadBps != null) proposedSettings.put("spreadBps", Math.max(1, Math.min(1000, spreadBps)));
         if (quoteQty != null) proposedSettings.put("quoteQty", Math.max(1, quoteQty));
         if (maxInventory != null) proposedSettings.put("maxInventory", Math.max(1, maxInventory));
-        if (skewFactor != null) proposedSettings.put("skewFactor", skewFactor);
+        if (skewFactor != null) {
+            BigDecimal clamped = skewFactor.max(BigDecimal.ZERO).min(new BigDecimal("5.000"));
+            proposedSettings.put("skewFactor", clamped);
+        }
         if (refreshMs != null) proposedSettings.put("refreshMs", Math.max(200, refreshMs));
         if (enabled != null) proposedSettings.put("enabled", enabled);
 
@@ -156,6 +167,7 @@ public class ExchangeMcpTools {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("messageId", messageId);
         resp.put("sent", true);
+        resp.put("recipientCount", emailService.recipientCount());
         resp.put("timestamp", Instant.now().toString());
 
         try {

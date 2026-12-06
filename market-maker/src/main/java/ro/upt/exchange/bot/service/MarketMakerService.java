@@ -41,6 +41,7 @@ public class MarketMakerService {
     // Stock Symbol -> Currently resting quote order IDs (side -> orderId)
     private final Map<String, Long> activeBuyOrders = new ConcurrentHashMap<>();
     private final Map<String, Long> activeSellOrders = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> symbolLocks = new ConcurrentHashMap<>();
 
     // Stock Symbol -> Last known inventory
     private final Map<String, Long> inventoryCache = new ConcurrentHashMap<>();
@@ -142,6 +143,20 @@ public class MarketMakerService {
         log.info("Loaded {} bot configs from S1.", botConfigs.size());
     }
 
+    public synchronized void rescheduleAll() {
+        if (!running.get()) return;
+        for (String sym : new HashSet<>(stockRefreshTasks.keySet())) {
+            if (!botConfigs.containsKey(sym)) {
+                ScheduledFuture<?> task = stockRefreshTasks.remove(sym);
+                if (task != null) task.cancel(true);
+                cancelQuotesForStock(sym);
+            }
+        }
+        for (Map<String, Object> config : botConfigs.values()) {
+            scheduleStockQuoting(config);
+        }
+    }
+
     private void scheduleStockQuoting(Map<String, Object> config) {
         String symbol = String.valueOf(config.get("symbol"));
         boolean enabled = Boolean.TRUE.equals(config.get("enabled"));
@@ -177,62 +192,70 @@ public class MarketMakerService {
     public void quoteStock(String symbol) {
         if (!running.get()) return;
 
-        Map<String, Object> config = botConfigs.get(symbol);
-        if (config == null || !Boolean.TRUE.equals(config.get("enabled"))) {
-            cancelQuotesForStock(symbol);
-            return;
-        }
+        synchronized (symbolLocks.computeIfAbsent(symbol, k -> new Object())) {
+            if (!running.get()) return;
 
-        try {
-            // Determine mid price
-            BigDecimal midPrice = calculateMidPrice(symbol);
-            if (midPrice == null || midPrice.compareTo(BigDecimal.ZERO) <= 0) {
-                log.warn("Could not determine mid price for {}, skipping quote.", symbol);
+            Map<String, Object> config = botConfigs.get(symbol);
+            if (config == null || !Boolean.TRUE.equals(config.get("enabled"))) {
+                cancelQuotesForStock(symbol);
                 return;
             }
 
-            int spreadBps = config.get("spreadBps") != null ? Integer.parseInt(String.valueOf(config.get("spreadBps"))) : 80;
-            long quoteQty = config.get("quoteQty") != null ? Long.parseLong(String.valueOf(config.get("quoteQty"))) : 50;
-            long maxInventory = config.get("maxInventory") != null ? Long.parseLong(String.valueOf(config.get("maxInventory"))) : 2000;
-            double skewFactor = config.get("skewFactor") != null ? Double.parseDouble(String.valueOf(config.get("skewFactor"))) : 0.5;
-
-            // Real holdings from S1, so the skew and the max-inventory check use what the bot actually owns
-            // (not only what changed since the last fill notification).
-            updateInventoryFromPortfolio();
-            long currentInventory = inventoryCache.getOrDefault(symbol, 0L);
-
-            QuotePricer.Quote quote = QuotePricer.price(midPrice, spreadBps, currentInventory, maxInventory, skewFactor);
-            BigDecimal bidPrice = quote.bid();
-            BigDecimal askPrice = quote.ask();
-
-            // Cancel previous active orders
-            cancelQuotesForStock(symbol);
-
-            // Place BUY quote only below max inventory (S1 raises BOT_INVENTORY_LIMIT when a fill reaches it)
-            if (quote.quoteBuy()) {
-                Long newBuyId = apiClient.placeLimitOrder(symbol, "BUY", bidPrice, quoteQty);
-                if (newBuyId != null) {
-                    activeBuyOrders.put(symbol, newBuyId);
+            try {
+                // Determine mid price
+                BigDecimal midPrice = calculateMidPrice(symbol);
+                if (midPrice == null || midPrice.compareTo(BigDecimal.ZERO) <= 0) {
+                    log.warn("Could not determine mid price for {}, skipping quote.", symbol);
+                    return;
                 }
-            } else {
-                log.info("Inventory limit reached for {} (holding {} >= {}). BUY side suppressed.",
-                        symbol, currentInventory, maxInventory);
-            }
 
-            // Place SELL quote (only what the bot has: S1 rejects a SELL without the shares)
-            long sellQty = Math.min(quoteQty, currentInventory);
-            if (sellQty > 0) {
-                Long newSellId = apiClient.placeLimitOrder(symbol, "SELL", askPrice, sellQty);
-                if (newSellId != null) {
-                    activeSellOrders.put(symbol, newSellId);
+                int spreadBps = config.get("spreadBps") != null ? Integer.parseInt(String.valueOf(config.get("spreadBps"))) : 80;
+                long quoteQty = config.get("quoteQty") != null ? Long.parseLong(String.valueOf(config.get("quoteQty"))) : 50;
+                long maxInventory = config.get("maxInventory") != null ? Long.parseLong(String.valueOf(config.get("maxInventory"))) : 2000;
+                double skewFactor = config.get("skewFactor") != null ? Double.parseDouble(String.valueOf(config.get("skewFactor"))) : 0.5;
+
+                // Real holdings from S1, so the skew and the max-inventory check use what the bot actually owns
+                // (not only what changed since the last fill notification).
+                updateInventoryFromPortfolio();
+                long currentInventory = inventoryCache.getOrDefault(symbol, 0L);
+
+                QuotePricer.Quote quote = QuotePricer.price(midPrice, spreadBps, currentInventory, maxInventory, skewFactor);
+                BigDecimal bidPrice = quote.bid();
+                BigDecimal askPrice = quote.ask();
+
+                // Cancel previous active orders
+                cancelQuotesForStock(symbol);
+
+                // Place BUY quote only below max inventory (S1 raises BOT_INVENTORY_LIMIT when a fill reaches it)
+                long buyQtyPlaced = 0;
+                if (quote.quoteBuy()) {
+                    Long newBuyId = apiClient.placeLimitOrder(symbol, "BUY", bidPrice, quoteQty);
+                    if (newBuyId != null) {
+                        activeBuyOrders.put(symbol, newBuyId);
+                        buyQtyPlaced = quoteQty;
+                    }
+                } else {
+                    log.info("Inventory limit reached for {} (holding {} >= {}). BUY side suppressed.",
+                            symbol, currentInventory, maxInventory);
                 }
+
+                // Place SELL quote (only what the bot has: S1 rejects a SELL without the shares)
+                long sellQty = Math.min(quoteQty, currentInventory);
+                long sellQtyPlaced = 0;
+                if (sellQty > 0) {
+                    Long newSellId = apiClient.placeLimitOrder(symbol, "SELL", askPrice, sellQty);
+                    if (newSellId != null) {
+                        activeSellOrders.put(symbol, newSellId);
+                        sellQtyPlaced = sellQty;
+                    }
+                }
+
+                log.debug("Quoted {}: Bid {} @ {}, Ask {} @ {} (Inventory: {})",
+                        symbol, buyQtyPlaced, bidPrice, sellQtyPlaced, askPrice, currentInventory);
+
+            } catch (Exception e) {
+                log.error("Error in quoting loop for {}: {}", symbol, e.getMessage());
             }
-
-            log.debug("Quoted {}: Bid {} @ {}, Ask {} @ {} (Inventory: {})",
-                    symbol, quoteQty, bidPrice, quoteQty, askPrice, currentInventory);
-
-        } catch (Exception e) {
-            log.error("Error in quoting loop for {}: {}", symbol, e.getMessage());
         }
     }
 
@@ -258,18 +281,22 @@ public class MarketMakerService {
     }
 
     private void cancelQuotesForStock(String symbol) {
-        Long buyId = activeBuyOrders.remove(symbol);
-        if (buyId != null) {
-            apiClient.cancelOrder(buyId);
-        }
-        Long sellId = activeSellOrders.remove(symbol);
-        if (sellId != null) {
-            apiClient.cancelOrder(sellId);
+        synchronized (symbolLocks.computeIfAbsent(symbol, k -> new Object())) {
+            Long buyId = activeBuyOrders.remove(symbol);
+            if (buyId != null) {
+                apiClient.cancelOrder(buyId);
+            }
+            Long sellId = activeSellOrders.remove(symbol);
+            if (sellId != null) {
+                apiClient.cancelOrder(sellId);
+            }
         }
     }
 
     private void cancelAllQuotes() {
-        for (String symbol : new HashSet<>(activeBuyOrders.keySet())) {
+        Set<String> symbols = new HashSet<>(activeBuyOrders.keySet());
+        symbols.addAll(activeSellOrders.keySet());
+        for (String symbol : symbols) {
             cancelQuotesForStock(symbol);
         }
     }

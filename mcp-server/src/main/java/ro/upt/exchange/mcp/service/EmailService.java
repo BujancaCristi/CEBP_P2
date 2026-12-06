@@ -35,6 +35,15 @@ public class EmailService {
         this.htmlRenderer = HtmlRenderer.builder().build();
     }
 
+    public int recipientCount() {
+        if (props.reportRecipients() == null || props.reportRecipients().isBlank()) return 0;
+        int count = 0;
+        for (String r : props.reportRecipients().split(",")) {
+            if (!r.isBlank()) count++;
+        }
+        return count;
+    }
+
     public String sendReport(String subject, String markdown, List<Map<String, Object>> recommendations) {
         String messageId = "msg-" + UUID.randomUUID();
         log.info("Sending report email '{}' (id: {}) to {}", subject, messageId, props.reportRecipients());
@@ -94,11 +103,13 @@ public class EmailService {
             html.append("<thead><tr><th>Symbol</th><th>Reason</th><th>Proposed Changes</th><th>Action</th></tr></thead>");
             html.append("<tbody>");
 
-            String baseWebUrl = props.webUrl() != null ? props.webUrl() : "http://localhost";
+            String rawBase = props.webUrl() != null ? props.webUrl() : "http://localhost";
+            String baseWebUrl = rawBase.endsWith("/") ? rawBase.substring(0, rawBase.length() - 1) : rawBase;
             for (Map<String, Object> rec : recommendations) {
                 String symbol = String.valueOf(rec.getOrDefault("symbol", "-"));
                 String reason = String.valueOf(rec.getOrDefault("reason", "-"));
                 Object proposed = rec.get("proposed");
+                String proposedText = formatProposed(proposed);
                 String applyUrl = String.valueOf(rec.getOrDefault("applyUrl", ""));
 
                 String fullUrl = applyUrl.startsWith("http") ? applyUrl : baseWebUrl + applyUrl;
@@ -106,7 +117,7 @@ public class EmailService {
                 html.append("<tr>");
                 html.append("<td><strong>").append(escapeHtml(symbol)).append("</strong></td>");
                 html.append("<td>").append(escapeHtml(reason)).append("</td>");
-                html.append("<td><code>").append(escapeHtml(String.valueOf(proposed))).append("</code></td>");
+                html.append("<td><code>").append(escapeHtml(proposedText)).append("</code></td>");
                 html.append("<td><a href='").append(escapeHtml(fullUrl)).append("' class='btn-apply' target='_blank'>Apply</a></td>");
                 html.append("</tr>");
             }
@@ -120,6 +131,16 @@ public class EmailService {
 
         html.append("</div></body></html>");
         return html.toString();
+    }
+
+    private String formatProposed(Object proposed) {
+        if (proposed instanceof Map<?, ?> map) {
+            return map.entrySet().stream()
+                    .map(e -> e.getKey() + "=" + e.getValue())
+                    .reduce((a, b) -> a + ", " + b)
+                    .orElse("-");
+        }
+        return String.valueOf(proposed);
     }
 
     private String escapeHtml(String text) {

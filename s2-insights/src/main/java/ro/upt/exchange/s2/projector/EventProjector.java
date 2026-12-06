@@ -42,13 +42,16 @@ public class EventProjector {
     @Transactional
     public boolean project(String topic, String json) {
         JsonNode env;
+        UUID eventId;
+        Instant occurredAt;
         try {
             env = mapper.readTree(json);
+            eventId = UUID.fromString(env.path("eventId").asText());
+            occurredAt = OffsetDateTime.parse(env.path("occurredAt").asText()).toInstant();
         } catch (Exception e) {
             log.warn("Unparseable event on {} skipped: {}", topic, e.getMessage());
             return false;
         }
-        UUID eventId = UUID.fromString(env.path("eventId").asText());
         int inserted = jdbc.update("""
                 INSERT INTO processed_events (event_id, topic) VALUES (:id, :topic) ON CONFLICT DO NOTHING""",
                 new MapSqlParameterSource("id", eventId).addValue("topic", topic));
@@ -57,7 +60,6 @@ public class EventProjector {
         }
         String type = env.path("type").asText();
         JsonNode p = env.path("payload");
-        Instant occurredAt = OffsetDateTime.parse(env.path("occurredAt").asText()).toInstant();
         switch (type) {
             case "TradeExecuted" -> trade(p);
             case "OrderPlaced" -> orderCounter(p, occurredAt, "orders_placed", true);
@@ -163,6 +165,8 @@ public class EventProjector {
 
     private void botConfig(JsonNode p, Instant at) {
         Instant updatedAt = p.hasNonNull("updatedAt") ? OffsetDateTime.parse(p.path("updatedAt").asText()).toInstant() : at;
+        long botUserId = p.path("botUserId").asLong();
+        String symbol = p.path("symbol").asText();
         jdbc.update("""
                 INSERT INTO bot_configs_view (config_id, bot_user_id, symbol, enabled, spread_bps, quote_qty, max_inventory,
                                               skew_factor, refresh_ms, updated_at)
@@ -172,12 +176,32 @@ public class EventProjector {
                     max_inventory = EXCLUDED.max_inventory, skew_factor = EXCLUDED.skew_factor,
                     refresh_ms = EXCLUDED.refresh_ms, updated_at = EXCLUDED.updated_at
                 WHERE bot_configs_view.updated_at <= EXCLUDED.updated_at""",
-                new MapSqlParameterSource("id", p.path("configId").asLong()).addValue("bot", p.path("botUserId").asLong())
-                        .addValue("symbol", p.path("symbol").asText()).addValue("enabled", p.path("enabled").asBoolean(true))
+                new MapSqlParameterSource("id", p.path("configId").asLong()).addValue("bot", botUserId)
+                        .addValue("symbol", symbol).addValue("enabled", p.path("enabled").asBoolean(true))
                         .addValue("spread", p.path("spreadBps").asInt()).addValue("qty", p.path("quoteQty").asLong())
                         .addValue("maxInv", p.path("maxInventory").asLong())
                         .addValue("skew", p.path("skewFactor").decimalValue()).addValue("refresh", p.path("refreshMs").asInt())
                         .addValue("updatedAt", updatedAt.atOffset(java.time.ZoneOffset.UTC)));
+        // Backfill bot fills/P&L from trades_view in case TradeExecuted arrived before BotConfigChanged during replay.
+        jdbc.update("""
+                INSERT INTO bot_daily_stats (bot_user_id, symbol, day, fills, bought_qty, sold_qty, realized_pnl)
+                SELECT :bot, :symbol, (executed_at AT TIME ZONE :tz)::date AS day,
+                       COUNT(*), SUM(bought_qty), SUM(sold_qty), SUM(pnl)
+                  FROM (
+                      SELECT executed_at, qty AS bought_qty, 0::bigint AS sold_qty, -total_value AS pnl
+                        FROM trades_view WHERE symbol = :symbol AND buyer_user_id = :bot
+                      UNION ALL
+                      SELECT executed_at, 0::bigint AS bought_qty, qty AS sold_qty, total_value AS pnl
+                        FROM trades_view WHERE symbol = :symbol AND seller_user_id = :bot
+                  ) t
+                 GROUP BY (executed_at AT TIME ZONE :tz)::date
+                ON CONFLICT (bot_user_id, symbol, day) DO UPDATE SET
+                    fills = EXCLUDED.fills,
+                    bought_qty = EXCLUDED.bought_qty,
+                    sold_qty = EXCLUDED.sold_qty,
+                    realized_pnl = EXCLUDED.realized_pnl""",
+                new MapSqlParameterSource("bot", botUserId).addValue("symbol", symbol)
+                        .addValue("tz", props.zone()));
     }
 
     /**

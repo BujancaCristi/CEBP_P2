@@ -8,7 +8,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState(() => localStorage.getItem('exchange.token'));
   const [user, setUser] = useState<AuthUser | null>(() => {
     const value = localStorage.getItem('exchange.user');
-    return value ? JSON.parse(value) as AuthUser : null;
+    if (!value) return null;
+    try {
+      return JSON.parse(value) as AuthUser;
+    } catch {
+      localStorage.removeItem('exchange.user');
+      return null;
+    }
   });
   const value = useMemo<AuthState>(() => ({
     token, user,

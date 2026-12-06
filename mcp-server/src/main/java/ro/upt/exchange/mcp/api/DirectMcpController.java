@@ -7,16 +7,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import ro.upt.exchange.mcp.tools.ExchangeMcpTools;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Universal JSON-RPC / MCP HTTP & SSE endpoint for MCP clients, MCP Inspector, and direct verification.
+ * Direct HTTP JSON-RPC / MCP endpoint (/mcp, /api/mcp) for inspection and direct verification.
+ * Spring AI's WebMvcSseServerTransportProvider handles the standard SSE endpoints (/sse, /mcp/message).
  */
 @RestController
 @CrossOrigin(origins = "*")
@@ -26,7 +24,6 @@ public class DirectMcpController {
 
     private final ExchangeMcpTools tools;
     private final ObjectMapper objectMapper;
-    private final Map<String, SseEmitter> activeEmitters = new ConcurrentHashMap<>();
 
     public DirectMcpController(ExchangeMcpTools tools, ObjectMapper objectMapper) {
         this.tools = tools;
@@ -43,33 +40,16 @@ public class DirectMcpController {
         return info;
     }
 
-    @GetMapping(value = {"/mcp/sse", "/sse"}, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter connectSse() {
-        String sessionId = UUID.randomUUID().toString();
-        SseEmitter emitter = new SseEmitter(180_000L);
-        activeEmitters.put(sessionId, emitter);
-
-        emitter.onCompletion(() -> activeEmitters.remove(sessionId));
-        emitter.onTimeout(() -> activeEmitters.remove(sessionId));
-        emitter.onError(e -> activeEmitters.remove(sessionId));
-
-        try {
-            emitter.send(SseEmitter.event()
-                    .name("endpoint")
-                    .data("/mcp/message?sessionId=" + sessionId));
-        } catch (IOException e) {
-            emitter.complete();
-        }
-
-        return emitter;
-    }
-
-    @PostMapping(value = {"/mcp", "/mcp/message", "/api/mcp"}, consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value = {"/mcp", "/api/mcp"}, consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> handleJsonRpc(@RequestBody Map<String, Object> request) {
         Object id = request.get("id");
         String method = (String) request.get("method");
 
         log.debug("MCP JSON-RPC request method={} id={}", method, id);
+
+        if ("notifications/initialized".equals(method)) {
+            return ResponseEntity.accepted().build();
+        }
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("jsonrpc", "2.0");

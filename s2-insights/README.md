@@ -25,14 +25,15 @@ offset is committed after the transaction (`ack-mode: record`). Replaying from o
 
 | Event | Effect |
 |---|---|
-| `TradeExecuted` | `trades_view`; OHLC, VWAP, volume, trade count in `daily_stock_stats`; fills, bought/sold, inventory and cash P&L in `bot_daily_stats` when a side is a bot (known from `bot_configs_view`) |
+| `TradeExecuted` | `trades_view`; OHLC, VWAP, volume, trade count in `daily_stock_stats`; fills, bought/sold, and cash `realized_pnl` in `bot_daily_stats` when a side is a bot (known from `bot_configs_view`) |
 | `OrderPlaced` / `OrderCancelled` / `OrderRejected` | order counters per stock per day; a placed order with `source = MARKET_MAKER` counts as a bot quote |
 | `IncidentRaised` / `IncidentUpdated` | upsert `incidents_view` |
-| `BotConfigChanged` | upsert `bot_configs_view` (older events never overwrite newer rows) |
+| `BotConfigChanged` | upsert `bot_configs_view` (older events never overwrite newer rows) and backfill bot fills from `trades_view` for replay order-independence |
+| `BotInventoryChanged` | updates `end_inventory` and `max_inventory` in `bot_daily_stats` (`V2__bot_inventory.sql`) |
 | `PriceUpdated`, `OrderUpdated` | ignored (live price is S1's; fills come from trades) |
 
-Decisions: day boundary = `INSIGHTS_ZONE` (default Europe/Bucharest); realized P&L is cash P&L
-(sells minus buys), inventory not marked to market; OHLC comes from trades only.
+Decisions: day boundary = `INSIGHTS_ZONE` (default Europe/Bucharest); `realized_pnl` is cash P&L
+(sells minus buys) while `pnl` marks the day's net shares to the day's close; OHLC comes from trades only.
 
 ## Nightly report agent
 
@@ -45,4 +46,4 @@ The system prompt is the one from the application description (section 7).
 ## Security
 
 JWT (HS256, `JWT_SECRET`) with claim `role`; `X-Api-Key` = `SERVICE_API_KEY` gives role SERVICE, accepted
-only on `/api/trades`, `/api/bots/**` and `/api/incidents/**`.
+on `/api/stats/**`, `/api/trades/**`, `/api/bots/**` and `/api/incidents/**`.

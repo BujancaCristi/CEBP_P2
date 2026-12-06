@@ -71,7 +71,7 @@ final class CountingToolCallback implements ToolCallback {
 
     @Override
     public String call(String toolInput, ToolContext toolContext) {
-        if (counter.incrementAndGet() > max) {
+        if (counter.getAndUpdate(v -> v < max ? v + 1 : v) >= max) {
             return "{\"error\":\"tool call budget of " + max + " exhausted; finish the report now\"}";
         }
         String result = toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);

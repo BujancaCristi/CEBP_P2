@@ -101,6 +101,18 @@ public class OfferService {
             long qty = req.qty();
             BigDecimal total = Trade.totalOf(qty, price);
 
+            // ---- the one conditional UPDATE (cases 1 and 2) ----
+            // Runs before reserving cash so a stale version/price change returns 409 PRICE_CHANGED
+            // rather than 422 INSUFFICIENT_FUNDS; if reserveCash fails afterwards the transaction rolls back.
+            int taken = writes.takeOffer(offer, qty, req.seenVersion(), req.maxPrice());
+            if (taken == 0) {
+                Order now = orders.findById(offerId).orElse(null);
+                Reason reason = (now == null || !now.getStatus().isLive() || now.getRemainingQty() < qty)
+                        ? Reason.NO_LONGER_AVAILABLE
+                        : Reason.PRICE_CHANGED;
+                throw new OfferConflictException(reason, now == null ? null : OfferResponse.from(now, symbol));
+            }
+
             Order buy = new Order(buyer.userId(), buyer.accountId(), stock.getId(), OrderSide.BUY, OrderType.LIMIT,
                     price, qty, OrderSource.WEB);
             orders.save(buy);
@@ -110,16 +122,6 @@ public class OfferService {
             } catch (InsufficientFundsException e) {
                 throw TradingException.insufficientFunds("Insufficient funds to buy " + qty + " × " + price,
                         Map.of("requested", total));
-            }
-
-            // ---- the one conditional UPDATE (cases 1 and 2) ----
-            int taken = writes.takeOffer(offer, qty, req.seenVersion(), req.maxPrice());
-            if (taken == 0) {
-                Order now = orders.findById(offerId).orElse(null);
-                Reason reason = (now == null || !now.getStatus().isLive() || now.getRemainingQty() < qty)
-                        ? Reason.NO_LONGER_AVAILABLE
-                        : Reason.PRICE_CHANGED;
-                throw new OfferConflictException(reason, now == null ? null : OfferResponse.from(now, symbol));
             }
 
             if (orders.fill(buy.getId(), qty) != 1) {

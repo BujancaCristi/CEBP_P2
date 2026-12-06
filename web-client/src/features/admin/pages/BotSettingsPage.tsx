@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Title, Text, Card, Group, Stack, Table, Badge, Switch, NumberInput,
   Button, Alert, Modal, Grid, ActionIcon, Loader, Box
@@ -9,7 +9,8 @@ import { adminApi, type BotConfig, type UpdateBotConfigInput } from '../api/admi
 
 export function BotSettingsPage() {
   const { token } = useAuth();
-  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   // The report's Apply link is /admin/bots/{configId}?spreadBps=... (Application_Description §8);
   // /admin/bots?configId=... works too.
   const { configId: pathConfigId } = useParams();
@@ -18,6 +19,7 @@ export function BotSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   // Modal edit state
   const [selectedConfig, setSelectedConfig] = useState<BotConfig | null>(null);
@@ -34,7 +36,9 @@ export function BotSettingsPage() {
   const paramEnabled = searchParams.get('enabled');
   const paramReason = searchParams.get('reason');
 
-  const hasRecommendation = Boolean(paramConfigId && (paramSpreadBps || paramQuoteQty || paramMaxInventory || paramEnabled !== null));
+  const hasRecommendation = Boolean(
+    paramConfigId && (paramSpreadBps || paramQuoteQty || paramMaxInventory || paramSkewFactor || paramRefreshMs || paramEnabled !== null),
+  );
 
   const loadData = async () => {
     if (!token) return;
@@ -91,6 +95,10 @@ export function BotSettingsPage() {
       setConfigs(prev => prev.map(c => c.id === updated.id ? updated : c));
       setSuccessMsg(`Successfully updated bot settings for ${selectedConfig.symbol}!`);
       setSelectedConfig(null);
+      if (paramConfigId) {
+        setSearchParams({}, { replace: true });
+        if (pathConfigId) navigate('/admin/bots', { replace: true });
+      }
       setTimeout(() => setSuccessMsg(null), 5000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update bot config');
@@ -126,8 +134,8 @@ export function BotSettingsPage() {
         </Button>
       </Group>
 
-      {hasRecommendation && paramReason && (
-        <Alert color="blue" title="Recommended by Nightly Report" withCloseButton>
+      {hasRecommendation && paramReason && !bannerDismissed && (
+        <Alert color="blue" title="Recommended by Nightly Report" withCloseButton onClose={() => setBannerDismissed(true)}>
           <Text size="sm">
             <strong>Reason:</strong> {paramReason}
           </Text>

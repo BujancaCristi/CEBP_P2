@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Group, NumberInput, SegmentedControl, Stack, Text, Title } from '@mantine/core';
 import { usePlaceOrder } from '../hooks/usePlaceOrder';
 import { useMyOrderUpdates } from '../hooks/useMyOrderUpdates';
@@ -32,6 +32,17 @@ export function OrderForm({ symbol, referencePrice, tickSize = 0.01 }: OrderForm
   const [placed, setPlaced] = useState<Order | null>(null);
   const place = usePlaceOrder();
   const updates = useMyOrderUpdates(symbol);
+
+  useEffect(() => {
+    setPlaced(null);
+    setPrice(referencePrice ?? '');
+  }, [symbol]);
+
+  useEffect(() => {
+    if (price === '' && referencePrice != null) {
+      setPrice(referencePrice);
+    }
+  }, [referencePrice]);
 
   const canTrade = user?.role === 'TRADER' || user?.role === 'MARKET_MAKER';
   const numPrice = typeof price === 'number' ? price : Number(price);

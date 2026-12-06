@@ -2,32 +2,29 @@
 
 ## Docker daemon or Compose
 
-Docker Compose 5.8.0 or Docker Desktop with the Compose plugin is required.
+Docker Engine with the Compose plugin (or Docker Desktop) is required.
 
 If Docker reports that the daemon socket is missing, start Docker Desktop and enable WSL
 integration for the current Linux distribution.
 
 ## A container is unhealthy
 
-Inspect all services:
+Inspect all 10 services:
 
 ```bash
 docker compose ps
 docker compose logs --tail=100 s1-exchange
 docker compose logs --tail=100 s2-insights
+docker compose logs --tail=100 mcp-server
 docker compose logs --tail=100 web-client
 ```
 
-S1 readiness:
+Readiness probes:
 
 ```bash
 curl http://localhost:8081/actuator/health/readiness
-```
-
-S2 readiness:
-
-```bash
 curl http://localhost:8082/actuator/health/readiness
+curl http://localhost:8083/actuator/health/readiness
 ```
 
 ## 502 Bad Gateway
@@ -66,56 +63,34 @@ docker compose ps exchange-db kafka
 docker compose logs --tail=100 exchange-db kafka s1-exchange
 ```
 
-The production JWT secret must contain at least 32 characters. It is configured through
-`JWT_SECRET` in `.env`.
+`JWT_SECRET` in `.env` must contain at least 32 characters.
 
-## S2 restarts
+## S2 restarts or report agent fails
 
-S2's Docker Compose configuration disables the MCP client until an MCP server is available.
-To use report-agent MCP tools, add Paul's MCP server and set
-`MCP_CLIENT_ENABLED=true`/`MCP_URL` for S2.
+S2 connects to `mcp-server` on `http://mcp-server:8083` (SSE transport `/sse`) and calls the
+configured OpenAI-compatible LLM (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`).
 
-## 403 Forbidden
+* Verify `mcp-server` is healthy and `SERVICE_API_KEY` matches between `s2-insights` and `mcp-server`.
+* Without a valid `LLM_API_KEY`, `POST /api/agent/run` still responds and delivers a `"Report failed"` email to Mailpit (`http://localhost:8025`).
 
-A 403 from an `/api/s1/**` endpoint usually means that:
+## 401 Unauthorized / 403 Forbidden
 
-* The JWT is missing.
-* The JWT is invalid or expired.
-* The account's role cannot perform the operation.
+* `401 Unauthorized` means the JWT is missing, invalid, or expired; the web app redirects to `/login` (preserving query params such as report Apply links).
+* `403 Forbidden` means the JWT is valid, but the account's role cannot perform the operation (e.g. a `TRADER` calling `/api/admin/**`).
 
-Successful login returns a bearer token. Send it as:
+Successful login returns a bearer token sent as:
 
 ```text
 Authorization: Bearer <token>
 ```
 
-## The web client looks empty
+## Real services vs. mock preview data
 
-Docker Compose enables mock preview data by default. Set `VITE_MOCK_DATA=true` in `.env`
-before building the web image:
+Real services are enabled by default (`VITE_MOCK_DATA=false`). To build the frontend with
+built-in demo preview data (yellow `Demo data` badge) instead of calling S1/S2:
 
 ```env
 VITE_MOCK_DATA=true
-```
-
-Mock mode supplies:
-
-* Sample stocks and market movers
-* Portfolio positions, cash, and P&L
-* Demo order and trade history
-* Order book bids/asks and offer data
-* Recent trade tape
-* Price-history charts
-* Statistics
-* A sample nightly report
-
-Authentication remains real: register or log in first, then open the market and account pages.
-Mock screens display a yellow `Demo data` badge.
-
-To use live API data instead:
-
-```env
-VITE_MOCK_DATA=false
 ```
 
 Rebuild the web client afterward:

@@ -55,7 +55,9 @@ public class IncidentController {
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 200));
         Page<Incident> pageResult;
 
-        if (status != null) {
+        if (status != null && type != null) {
+            pageResult = incidentRepository.findByStatusAndTypeOrderByCreatedAtDesc(status, type, pageable);
+        } else if (status != null) {
             pageResult = incidentRepository.findByStatusOrderByCreatedAtDesc(status, pageable);
         } else if (type != null) {
             pageResult = incidentRepository.findByTypeOrderByCreatedAtDesc(type, pageable);
@@ -85,9 +87,7 @@ public class IncidentController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident not found: " + id));
 
         incident.setStatus(req.status());
-        if (req.status() == IncidentStatus.RESOLVED) {
-            incident.setResolvedAt(Instant.now());
-        }
+        incident.setResolvedAt(req.status() == IncidentStatus.RESOLVED ? Instant.now() : null);
         incidentRepository.save(incident);
 
         String symbol = null;

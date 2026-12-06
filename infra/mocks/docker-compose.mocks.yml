@@ -1,0 +1,18 @@
+# Prism mock servers for S1 (joined from platform + trading + ops) and S2.
+# Run from repo root:
+#   ./infra/mocks/join-s1.sh
+#   docker compose -f infra/mocks/docker-compose.mocks.yml up
+services:
+  s1-mock:
+    image: stoplight/prism:5
+    command: mock -h 0.0.0.0 -p 8081 /contracts/s1-combined.yaml
+    volumes:
+      - ./s1-combined.yaml:/contracts/s1-combined.yaml:ro
+    ports: ["8081:8081"]
+
+  s2-mock:
+    image: stoplight/prism:5
+    command: mock -h 0.0.0.0 -p 8082 /contracts/s2-openapi.yaml
+    volumes:
+      - ../../contracts/s2-openapi.yaml:/contracts/s2-openapi.yaml:ro
+    ports: ["8082:8082"]

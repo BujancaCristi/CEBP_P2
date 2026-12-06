@@ -3,6 +3,8 @@ package ro.upt.exchange.s1.realtime;
 import io.jsonwebtoken.Claims;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.lang.NonNull;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -25,9 +27,11 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private static final Logger log = LoggerFactory.getLogger(StompAuthChannelInterceptor.class);
 
     private final JwtService jwtService;
+    private final Environment environment;
 
-    public StompAuthChannelInterceptor(JwtService jwtService) {
+    public StompAuthChannelInterceptor(JwtService jwtService, Environment environment) {
         this.jwtService = jwtService;
+        this.environment = environment;
     }
 
     @Override
@@ -48,15 +52,17 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
                 }
             }
 
-            // Fallback for test / local environment headers
-            String userIdHeader = getFirstHeader(accessor, "X-User-Id");
-            if (userIdHeader != null) {
-                try {
-                    long userId = Long.parseLong(userIdHeader);
-                    accessor.setUser(new StompPrincipal(String.valueOf(userId), userId));
-                    log.debug("STOMP CONNECT authenticated via X-User-Id: {}", userId);
-                    return message;
-                } catch (NumberFormatException ignored) {
+            // Fallback for test / local environment headers only (never enabled in demo/prod)
+            if (environment.acceptsProfiles(Profiles.of("local", "test"))) {
+                String userIdHeader = getFirstHeader(accessor, "X-User-Id");
+                if (userIdHeader != null) {
+                    try {
+                        long userId = Long.parseLong(userIdHeader);
+                        accessor.setUser(new StompPrincipal(String.valueOf(userId), userId));
+                        log.debug("STOMP CONNECT authenticated via X-User-Id: {}", userId);
+                        return message;
+                    } catch (NumberFormatException ignored) {
+                    }
                 }
             }
 

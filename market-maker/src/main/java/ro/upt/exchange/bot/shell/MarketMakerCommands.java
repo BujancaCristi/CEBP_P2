@@ -57,6 +57,7 @@ public class MarketMakerCommands {
     @ShellMethod(key = "config", value = "Display or reload bot configurations")
     public String config() {
         service.reloadConfigs();
+        service.rescheduleAll();
         return "Reloaded bot configurations from S1:\n" + status();
     }
 }

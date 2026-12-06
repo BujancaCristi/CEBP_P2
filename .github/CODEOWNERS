@@ -1,0 +1,56 @@
+# Code ownership mirroring Work_Split.pdf (four vertical slices)
+# Patric = @patric1304 | Cristi = @BujancaCristi | Paul = @NexusL8C | Cezar = @d00rd
+
+# Root, CI, infra (except infra/load/) — Cezar
+*                                                                   @d00rd
+/.github/                                                           @d00rd
+/infra/                                                             @d00rd
+/docker-compose.yml                                                 @d00rd
+/.env.example                                                       @d00rd
+/README.md                                                          @d00rd
+
+# Patric — Trading
+/s1-exchange/pom.xml                                                @patric1304
+/s1-exchange/Dockerfile                                             @patric1304
+/s1-exchange/src/main/resources/application.yml                     @patric1304
+/s1-exchange/src/main/resources/db/migration/V1*                    @patric1304
+/s1-exchange/src/main/java/ro/upt/exchange/s1/S1Application.java    @patric1304
+/s1-exchange/src/main/java/ro/upt/exchange/s1/config/               @patric1304
+/s1-exchange/src/main/java/ro/upt/exchange/s1/domain/               @patric1304
+/s1-exchange/src/main/java/ro/upt/exchange/s1/events/               @patric1304
+/s1-exchange/src/main/java/ro/upt/exchange/s1/trading/              @patric1304
+/contracts/s1/trading.yaml                                          @patric1304
+/contracts/events/                                                  @patric1304
+/web-client/src/features/trading/                                   @patric1304
+/docs/                                                              @patric1304
+
+# Cristi — Insights + AI
+/s2-insights/                                                       @BujancaCristi
+/contracts/s2-openapi.yaml                                          @BujancaCristi
+/infra/load/                                                        @BujancaCristi
+/web-client/src/features/insights/                                  @BujancaCristi
+
+# Paul — Ops + bot
+/mcp-server/                                                        @NexusL8C
+/market-maker/                                                      @NexusL8C
+/s1-exchange/src/main/java/ro/upt/exchange/s1/ops/                  @NexusL8C
+/s1-exchange/src/main/java/ro/upt/exchange/s1/realtime/             @NexusL8C
+/s1-exchange/src/main/resources/ops.yml                             @NexusL8C
+/s1-exchange/src/main/resources/realtime.yml                        @NexusL8C
+/s1-exchange/src/main/resources/db/migration/V3*                    @NexusL8C
+/contracts/s1/ops.yaml                                              @NexusL8C
+/contracts/mcp-tools.md                                             @NexusL8C
+/web-client/src/features/admin/                                     @NexusL8C
+
+# Cezar — Platform
+/s1-exchange/src/main/java/ro/upt/exchange/s1/platform/             @d00rd
+/s1-exchange/src/main/resources/platform.yml                        @d00rd
+/s1-exchange/src/main/resources/db/migration/V2*                    @d00rd
+/contracts/s1/platform.yaml                                         @d00rd
+/web-client/package.json                                            @d00rd
+/web-client/vite.config.ts                                          @d00rd
+/web-client/nginx.conf                                              @d00rd
+/web-client/Dockerfile                                              @d00rd
+/web-client/src/app/                                                @d00rd
+/web-client/src/api/                                                @d00rd
+/web-client/src/features/platform/                                  @d00rd

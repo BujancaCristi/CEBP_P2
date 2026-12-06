@@ -3,6 +3,7 @@ package ro.upt.exchange.s2.query;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import ro.upt.exchange.s2.config.InsightsProperties;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -38,9 +39,11 @@ public class InsightsQueries {
     public record IncidentGroup(String type, String symbol, long count, String exampleMessage) {}
 
     private final NamedParameterJdbcTemplate jdbc;
+    private final InsightsProperties props;
 
-    public InsightsQueries(NamedParameterJdbcTemplate jdbc) {
+    public InsightsQueries(NamedParameterJdbcTemplate jdbc, InsightsProperties props) {
         this.jdbc = jdbc;
+        this.props = props;
     }
 
     private static BigDecimal pct(BigDecimal open, BigDecimal close) {
@@ -63,7 +66,7 @@ public class InsightsQueries {
         return jdbc.query("""
                 SELECT day, open, high, low, close, volume FROM daily_stock_stats
                 WHERE symbol = :symbol AND day >= :from ORDER BY day""",
-                new MapSqlParameterSource("symbol", symbol).addValue("from", LocalDate.now().minusDays(days)),
+                new MapSqlParameterSource("symbol", symbol).addValue("from", LocalDate.now(props.zoneId()).minusDays(days)),
                 (rs, i) -> new HistoryPoint(rs.getObject("day", LocalDate.class), rs.getBigDecimal("open"),
                         rs.getBigDecimal("high"), rs.getBigDecimal("low"), rs.getBigDecimal("close"), rs.getLong("volume")));
     }

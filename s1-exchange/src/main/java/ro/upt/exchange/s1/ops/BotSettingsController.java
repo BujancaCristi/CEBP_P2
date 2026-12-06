@@ -1,6 +1,8 @@
 package ro.upt.exchange.s1.ops;
 
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -31,6 +33,8 @@ import java.util.stream.Collectors;
  */
 @RestController
 public class BotSettingsController {
+
+    private static final Logger log = LoggerFactory.getLogger(BotSettingsController.class);
 
     private final BotConfigRepository botConfigRepository;
     private final StockRepository stockRepository;
@@ -108,7 +112,7 @@ public class BotSettingsController {
 
         config.setUpdatedBy(user.username());
         config.setUpdatedAt(Instant.now());
-        botConfigRepository.save(config);
+        botConfigRepository.saveAndFlush(config);
 
         String symbol = stockRepository.findById(config.getStockId())
                 .map(Stock::getSymbol)
@@ -142,7 +146,8 @@ public class BotSettingsController {
                 public void afterCommit() {
                     try {
                         action.run();
-                    } catch (Exception ignored) {
+                    } catch (Exception ex) {
+                        log.warn("Post-commit live publish failed: {}", ex.getMessage());
                     }
                 }
             });

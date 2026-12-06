@@ -16,7 +16,7 @@ export async function request<T>(url: string, init: RequestInit = {}): Promise<T
     if (response.status === 401 && !url.includes('/api/auth/')) {
       localStorage.removeItem('exchange.token');
       localStorage.removeItem('exchange.user');
-      location.assign(`/login?returnTo=${encodeURIComponent(location.pathname)}`);
+      location.assign(`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`);
     }
     throw new Error(`${message} (${response.status})`);
   }

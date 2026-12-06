@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth, useStomp } from '../integration';
 import { tradingApi, tradingKeys } from '../api/tradingApi';
@@ -30,6 +30,10 @@ export function useOrderBook(symbol: string, depth = 10) {
   });
 
   const [lastPrice, setLastPrice] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLastPrice(null);
+  }, [symbol]);
 
   useStomp<Book>(
     `/topic/book/${symbol}`,

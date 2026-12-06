@@ -1,5 +1,5 @@
 export const MOCK_DATA =
-  (import.meta.env.VITE_MOCK_DATA as string | undefined)?.toLowerCase() !== 'false';
+  (import.meta.env.VITE_MOCK_DATA as string | undefined)?.toLowerCase() === 'true';
 
 export const mockStocks = [
   { symbol: 'ACME', name: 'ACME Technologies', value: 124.82, previousClose: 121.40 },

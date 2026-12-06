@@ -59,9 +59,8 @@ class ProjectionIT {
     }
 
     private void replayExamples() throws Exception {
-        // bot config first so the bot's trades are attributed; then everything else
-        for (String name : List.of("BotConfigChanged", "OrderPlaced", "OrderCancelled", "OrderRejected", "OrderUpdated",
-                "TradeExecuted", "PriceUpdated", "IncidentRaised", "IncidentUpdated")) {
+        for (String name : List.of("BotConfigChanged", "BotInventoryChanged", "OrderPlaced", "OrderCancelled",
+                "OrderRejected", "OrderUpdated", "TradeExecuted", "PriceUpdated", "IncidentRaised", "IncidentUpdated")) {
             Path f = EXAMPLES.resolve(name + ".json");
             if (Files.exists(f)) projector.project("exchange.test", Files.readString(f));
         }
@@ -85,6 +84,8 @@ class ProjectionIT {
         replayExamples();
         mvc.perform(get("/api/stats/daily?date=2026-11-16")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/stats/daily?date=2026-11-16").header("Authorization", "Bearer " + jwt("TRADER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].symbol").value("ACME"));
+        mvc.perform(get("/api/stats/daily?date=2026-11-16").header("X-Api-Key", "test-key"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].symbol").value("ACME"));
         mvc.perform(get("/api/bots/configs").header("Authorization", "Bearer " + jwt("TRADER"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/bots/configs").header("X-Api-Key", "test-key"))

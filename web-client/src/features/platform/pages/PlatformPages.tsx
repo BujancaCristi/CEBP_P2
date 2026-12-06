@@ -7,8 +7,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/app/auth';
 import { useStomp } from '@/app/stomp';
 import { MOCK_DATA } from '@/app/mock';
-import { tradingApi, tradingKeys } from '@/features/trading/api/tradingApi';
-import type { Order, PriceUpdatedEvent } from '@/features/trading/types';
+import { tradingApi, tradingKeys, type Order, type PriceUpdatedEvent } from '@/features/trading';
 import { MarketMovers } from '@/features/insights';
 import { platformApi } from '../api';
 import { PageHeader, StatCard } from '@/app/PageHeader';
@@ -162,6 +161,7 @@ export function OrdersPage() {
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: tradingKeys.myOrders() });
     void qc.invalidateQueries({ queryKey: ['s1', 'portfolio'] });
+    void qc.invalidateQueries({ queryKey: ['s1', 'me'] });
   };
   const cancel = useMutation({ mutationFn: (id: number) => tradingApi.cancelOrder(token, id), onSuccess: refresh, onError: (e) => setError((e as Error).message) });
   const modify = useMutation({
@@ -210,6 +210,7 @@ export function OrdersPage() {
       )}
       <Modal opened={!!editing} onClose={() => setEditing(null)} title={`Modify order #${editing?.id}`}>
         <Stack>
+          {error && <Text c="red" size="sm">{error}</Text>}
           <NumberInput label="Price" decimalScale={2} value={price} onChange={setPrice} />
           <NumberInput label="Quantity" min={1} value={qty} onChange={setQty} />
           <Button loading={modify.isPending} onClick={() => modify.mutate()}>Save</Button>

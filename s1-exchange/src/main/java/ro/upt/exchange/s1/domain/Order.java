@@ -67,8 +67,8 @@ public class Order {
     @Column(nullable = false, length = 12)
     private OrderSource source = OrderSource.WEB;
 
-    @Column(name = "created_time", nullable = false, insertable = false, updatable = false)
-    private Instant createdTime;
+    @Column(name = "created_time", nullable = false, updatable = false)
+    private Instant createdTime = Instant.now();
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();

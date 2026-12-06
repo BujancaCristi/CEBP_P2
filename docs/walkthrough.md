@@ -1,6 +1,6 @@
 # Walkthrough: what is implemented (Patric, Trading slice)
 
-Status on 16 Nov 2026. Read with `Work_Split.pdf` (Patric section) and `docs/concurrency-analysis.md`.
+Status: all four vertical slices (Patric, Cristi, Paul, Cezar) are integrated and running in Docker Compose. Read with `Work_Split.pdf` and `docs/concurrency-analysis.md`.
 
 ## 1. The big picture
 
@@ -19,15 +19,9 @@ Status on 16 Nov 2026. Read with `Work_Split.pdf` (Patric section) and `docs/con
     +-- POST /api/offers/{id}/buy ---> one conditional UPDATE, synchronous, 200 or 409
 ```
 
-Trading is implemented, Cezar's platform implementation is also in place, and ops/realtime
-(Paul) remain behind stubs. S1 therefore compiles and runs with JWT authentication, account
-management, ledger settlement, and the outbox relay. The full Docker demo still requires Paul
-and Cristi integration for MCP, live updates, bots, and reports.
+All four slices are now integrated: Patric's trading & matching engine, Cezar's platform (JWT auth, account ledger, transactional outbox relay, demo seed), Paul's ops/realtime (bot settings, incidents, STOMP `/ws`, MCP server, market-maker bot), and Cristi's S2 insights service + nightly report agent.
 
-For demo-only previews, Docker Compose enables `VITE_MOCK_DATA=true`. This populates the
-market, portfolio, order/trade history, order books, charts, statistics, movers, and reports
-with synthetic frontend data. Authentication remains backed by S1. Set
-`VITE_MOCK_DATA=false` and rebuild the web client to use live APIs only.
+Real services are enabled by default (`VITE_MOCK_DATA=false`). For offline UI previews without backend data, set `VITE_MOCK_DATA=true` and rebuild `web-client`.
 
 ## 2. Backend, package by package (`s1-exchange/src/main/java/ro/upt/exchange/s1/`)
 
@@ -41,7 +35,7 @@ with synthetic frontend data. Authentication remains backed by S1. Set
 | `trading/service/*OrderWrites` | `OrderWriteStrategy` with `SafeOrderWrites` and `UnsafeOrderWrites`. The mode comes from `exchange.concurrency-mode=SAFE\|UNSAFE`. |
 | `trading/kafka/` | The matching consumer and its Kafka config. |
 | `trading/error/` | RFC 9457 problem details with a `code`. |
-| `platform/`, `ops/`, `realtime/` | Interfaces plus stubs: `AccountLedger`, `EventOutbox`, stub security that reads `X-User-Id`, no-op `IncidentService` and `LivePublisher`. |
+| `platform/`, `ops/`, `realtime/` | Real implementations active in `demo`/production: `AccountLedgerImpl`, `JpaEventOutbox` + `OutboxRelay`, `JwtSecurityConfig`, `OpsIncidentService`, `BotSettingsController`, `IncidentController`, `TradeMonitor`, `StompLivePublisher`, and `StompAuthChannelInterceptor`. Stubs (`StubAccountLedger`, `StubSecurityConfig`) remain scoped to `@Profile({"local", "test"})` for Testcontainers concurrency suites. |
 
 ## 3. The three concurrency cases
 
@@ -87,28 +81,12 @@ this folder only through `index.ts`.
 
 Run them with `mvn -Pit verify` from `s1-exchange/` using JDK 21 or newer. Docker is needed.
 
-## 8. What is still needed from Patric
+## 8. Integration status
 
-Against the Work_Split, every Patric task is done. What remains is verification that is only
-possible once other slices land, plus small polish:
-
-1. **Web client never compiled.** `web-client/` has no `package.json` or Vite project yet (Cezar's
-   Phase 0). Type-check and run the stock page once it exists, and adjust `integration.ts` if
-   `useAuth`, `useStomp` or `PriceChart` differ.
-2. **Not verified against real slices.** Swap the stubs and re-run `TradingFlowIT` and the
-   concurrency suites once Cezar's ledger, outbox relay and JWT security land. The ledger must keep
-   the `noRollbackFor` rule documented in `AccountLedger`.
-3. **Dockerfile never built** in this session. Run `docker build` on `s1-exchange/` before the
-   compose gate.
-4. **Contract drift check.** `trading.yaml` is hand-written and springdoc generates its own spec.
-   Compare them once (for example with the Redocly lint) so the mocks match the real API.
-5. **Integration checklist items owned by Patric.** "Every stock always shows a bid and an ask"
-   needs Paul's bot. "Buy and sell in the browser, live updates" needs Cezar's shell and Paul's
-   STOMP. Both are demo-day checks, not code gaps on your side.
-6. **Optional.** The PDF suggests a pessimistic `SELECT ... FOR UPDATE` variant for case 1 as a
-   comparison. It is not implemented.
-7. **Housekeeping.** Commit this document. Ownership rules say others open issues instead of
-   editing your files, so announce frozen interface or contract changes in the team chat.
+All four vertical slices from `Work_Split.pdf` are merged and wired together:
+- `web-client/` builds with Vite + TypeScript + Mantine + generated OpenAPI types (`npm run generate:api`) and connects to real S1/S2/STOMP services via nginx.
+- All 10 containers in `docker-compose.yml` define healthchecks and DB credential isolation (`S1_DB_*` only in S1, `S2_DB_*` only in S2, none in `mcp-server` or `market-maker`).
+- Unit tests cover S1 (`trading`, `platform`, `ops`, `realtime`), S2 (`CountingToolCallback`, `ReportAgent`), `mcp-server`, `market-maker`, and `web-client`. Testcontainers integration suites (`mvn -Pit verify`) verify S1 concurrency cases 1–3 (SAFE/UNSAFE + two instances) and S2 projection/REST.
 
 ## 9. Cristi's slice (Insights + AI), implemented 16 Nov 2026 as a starting point
 

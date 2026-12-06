@@ -52,7 +52,7 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/agent/**").hasRole("ADMIN")
                 .requestMatchers("/api/bots/**", "/api/incidents/**").hasAnyRole("ADMIN", "SERVICE")
-                .requestMatchers("/api/trades/**").hasAnyRole("TRADER", "ADMIN", "MARKET_MAKER", "SERVICE")
+                .requestMatchers("/api/stats/**", "/api/trades/**").hasAnyRole("TRADER", "ADMIN", "MARKET_MAKER", "SERVICE")
                 .requestMatchers("/api/**").hasAnyRole("TRADER", "ADMIN", "MARKET_MAKER")
                 .anyRequest().denyAll())
             // No or expired token -> 401 so the web app sends the user back to login; a wrong role stays 403.

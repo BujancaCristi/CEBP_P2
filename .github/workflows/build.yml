@@ -1,18 +1,56 @@
 name: Build
 on:
   push:
+    branches: [main]
   pull_request:
+
 jobs:
-  s1:
+  changes:
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || contains(github.event.pull_request.changed_files, 's1-exchange/')
+    outputs:
+      s1: ${{ steps.filter.outputs.s1 }}
+      s2: ${{ steps.filter.outputs.s2 }}
+      mcp: ${{ steps.filter.outputs.mcp }}
+      market_maker: ${{ steps.filter.outputs.market_maker }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            s1:
+              - 's1-exchange/**'
+              - 'contracts/s1/**'
+              - 'contracts/events/**'
+            s2:
+              - 's2-insights/**'
+              - 'contracts/s2-openapi.yaml'
+              - 'contracts/events/**'
+            mcp:
+              - 'mcp-server/**'
+              - 'contracts/mcp-tools.md'
+            market_maker:
+              - 'market-maker/**'
+              - 'contracts/s1/**'
+            web:
+              - 'web-client/**'
+              - 'contracts/**'
+
+  s1:
+    needs: changes
+    if: needs.changes.outputs.s1 == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21', cache: maven }
       - run: mvn -B test
         working-directory: s1-exchange
+
   s2:
+    needs: changes
+    if: needs.changes.outputs.s2 == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +58,10 @@ jobs:
         with: { distribution: temurin, java-version: '21', cache: maven }
       - run: mvn -B test
         working-directory: s2-insights
+
   mcp:
+    needs: changes
+    if: needs.changes.outputs.mcp == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +69,10 @@ jobs:
         with: { distribution: temurin, java-version: '21', cache: maven }
       - run: mvn -B test
         working-directory: mcp-server
+
   market-maker:
+    needs: changes
+    if: needs.changes.outputs.market_maker == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,13 +80,18 @@ jobs:
         with: { distribution: temurin, java-version: '21', cache: maven }
       - run: mvn -B test
         working-directory: market-maker
+
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: npm, cache-dependency-path: web-client/package-lock.json }
-      - run: npm install
+      - run: npm ci
+        working-directory: web-client
+      - run: npm test
         working-directory: web-client
       - run: npm run build
         working-directory: web-client
