@@ -93,7 +93,7 @@ class McpToolsTest {
         assertEquals(1000, clamped.get("proposed").get("spreadBps").asInt());
         assertEquals(1L, clamped.get("proposed").get("quoteQty").asLong());
         assertEquals(1L, clamped.get("proposed").get("maxInventory").asLong());
-        assertEquals(new BigDecimal("5.000"), clamped.get("proposed").get("skewFactor").decimalValue());
+        assertEquals(0, new BigDecimal("5.000").compareTo(clamped.get("proposed").get("skewFactor").decimalValue()));
         assertEquals(200, clamped.get("proposed").get("refreshMs").asInt());
         assertFalse(clamped.get("proposed").get("enabled").asBoolean());
     }

@@ -64,7 +64,7 @@ class RealtimeUnitTest {
         PriceUpdatedPayload price = new PriceUpdatedPayload("ACME", new BigDecimal("101.00"), new BigDecimal("100.00"));
         BookSnapshot book = new BookSnapshot("ACME", new BigDecimal("101.00"), null, null, List.of(), List.of(), Instant.now());
         TradeExecutedPayload trade = new TradeExecutedPayload(1L, "ACME", 2L, 3L, 4L, 5L, 10, new BigDecimal("101.00"), new BigDecimal("1010.00"), Instant.now());
-        OrderEventPayload order = new OrderEventPayload(2L, 4L, "ACME", "BUY", "LIMIT", new BigDecimal("101.00"), 10, 0, "FILLED", null, "WEB", 1L);
+        OrderEventPayload order = new OrderEventPayload(2L, 4L, "ACME", "BUY", "LIMIT", new BigDecimal("101.00"), 10, 0, "FILLED", null, "WEB", 1L, Instant.now());
         BotConfigChangedPayload cfg = new BotConfigChangedPayload(1L, 9L, "ACME", true, 50, 20, 3000, new BigDecimal("0.500"), 2000, "admin", Instant.now());
 
         publisher.priceChanged(price);

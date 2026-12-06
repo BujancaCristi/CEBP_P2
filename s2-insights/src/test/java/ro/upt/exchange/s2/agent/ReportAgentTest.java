@@ -27,9 +27,9 @@ class ReportAgentTest {
     private static final InsightsProperties PROPS = new InsightsProperties(
             "secret-secret-secret-secret-secret-secret",
             "api-key",
-            "Europe/Bucharest",
             List.of("exchange.trades"),
-            new InsightsProperties.Agent("0 0 2 * * *", 15));
+            "Europe/Bucharest",
+            new InsightsProperties.Agent(15, "0 0 2 * * *"));
 
     private static ToolCallback stubTool(String name, List<String> receivedInputs, String response) {
         return new ToolCallback() {
